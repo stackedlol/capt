@@ -399,7 +399,7 @@ impl Default for BackgroundConfiguration {
             inset: 0,
             crop: None,
             display_position: None,
-            shadow: 73.6,
+            shadow: 0.0,
             advanced_shadow: Some(ShadowConfiguration::default()),
             border: None, // Border is disabled by default for backwards compatibility
             frame: None,  // No decorative frame by default
@@ -874,7 +874,7 @@ impl Default for CursorConfiguration {
     fn default() -> Self {
         let animation_style = CursorAnimationStyle::default();
         let mut config = Self {
-            hide: false,
+            hide: true,
             hide_when_idle: false,
             hide_when_idle_delay: Self::default_hide_when_idle_delay(),
             size: 100,
@@ -2286,8 +2286,6 @@ fn effective_to_output(windows: &[(f64, f64)], effective: f64) -> f64 {
     }
     output
 }
-
-pub const WALLPAPERS_PATH: &str = "assets/backgrounds/macOS";
 
 #[derive(Type, Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]

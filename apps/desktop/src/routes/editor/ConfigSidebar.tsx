@@ -1,8 +1,5 @@
 import { NumberField } from "@kobalte/core";
-import {
-	Collapsible,
-	Collapsible as KCollapsible,
-} from "@kobalte/core/collapsible";
+import { Collapsible as KCollapsible } from "@kobalte/core/collapsible";
 import {
 	RadioGroup as KRadioGroup,
 	RadioGroup,
@@ -13,13 +10,8 @@ import { createElementBounds } from "@solid-primitives/bounds";
 import { createEventListenerMap } from "@solid-primitives/event-listener";
 import { createQuery } from "@tanstack/solid-query";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { appDataDir, resolveResource } from "@tauri-apps/api/path";
-import {
-	BaseDirectory,
-	exists,
-	readDir,
-	writeFile,
-} from "@tauri-apps/plugin-fs";
+import { appDataDir } from "@tauri-apps/api/path";
+import { BaseDirectory, writeFile } from "@tauri-apps/plugin-fs";
 import { type as ostype } from "@tauri-apps/plugin-os";
 import { cx } from "cva";
 import {
@@ -43,7 +35,6 @@ import { createStore, produce } from "solid-js/store";
 import { Dynamic } from "solid-js/web";
 import toast from "solid-toast";
 import { cameraBackgroundOptions } from "~/components/CameraPreviewChrome";
-import { DotGridLoader } from "~/components/DotGridLoader";
 import { Toggle } from "~/components/Toggle";
 import {
 	animatedGradientsStore,
@@ -169,11 +160,11 @@ const CaptionsTab = lazy(() =>
 	import("./CaptionsTab").then((m) => ({ default: m.CaptionsTab })),
 );
 
-type BackgroundSourceTab = BackgroundSource["type"] | "desktop" | "none";
+type BackgroundSourceTab =
+	| Exclude<BackgroundSource["type"], "wallpaper">
+	| "none";
 
 const BACKGROUND_SOURCES = {
-	desktop: "Desktop",
-	wallpaper: "Wallpaper",
 	image: "Image",
 	color: "Color",
 	gradient: "Gradient",
@@ -182,8 +173,6 @@ const BACKGROUND_SOURCES = {
 } satisfies Record<BackgroundSourceTab, string>;
 
 const BACKGROUND_SOURCE_TABS = [
-	"desktop",
-	"wallpaper",
 	"image",
 	"color",
 	"gradient",
@@ -221,67 +210,6 @@ const BACKGROUND_COLORS = [
 	"#00000000", // Transparent
 ];
 
-const WALLPAPER_NAMES = [
-	// macOS wallpapers
-	"macOS/tahoe-dusk-min",
-	"macOS/tahoe-dawn-min",
-	"macOS/tahoe-day-min",
-	"macOS/tahoe-night-min",
-	"macOS/tahoe-dark",
-	"macOS/tahoe-light",
-	"macOS/sequoia-dark",
-	"macOS/sequoia-light",
-	"macOS/sonoma-clouds",
-	"macOS/sonoma-dark",
-	"macOS/sonoma-evening",
-	"macOS/sonoma-fromabove",
-	"macOS/sonoma-horizon",
-	"macOS/sonoma-light",
-	"macOS/sonoma-river",
-	"macOS/ventura-dark",
-	"macOS/ventura-semi-dark",
-	"macOS/ventura",
-	// Blue wallpapers
-	"blue/1",
-	"blue/2",
-	"blue/3",
-	"blue/4",
-	"blue/5",
-	"blue/6",
-	// Purple wallpapers
-	"purple/1",
-	"purple/2",
-	"purple/3",
-	"purple/4",
-	"purple/5",
-	"purple/6",
-	"cities/liverpool",
-	"cities/santorini",
-	"cities/miami",
-	"cities/monaco",
-	"cities/london",
-	"cities/rome",
-	"cities/sf",
-	"cities/nyc",
-	// Dark wallpapers
-	"dark/1",
-	"dark/2",
-	"dark/3",
-	"dark/4",
-	"dark/5",
-	"dark/6",
-	// Orange wallpapers
-	"orange/1",
-	"orange/2",
-	"orange/3",
-	"orange/4",
-	"orange/5",
-	"orange/6",
-	"orange/7",
-	"orange/8",
-	"orange/9",
-] as const;
-
 // Null placement means "use the recording's own measurements", so untouched
 // sliders must stay null rather than being written out at their displayed value.
 const UNPLACED_NOTCH = {
@@ -290,33 +218,6 @@ const UNPLACED_NOTCH = {
 	width: null,
 	height: null,
 } satisfies NotchConfiguration;
-
-const CURRENT_DESKTOP_BACKGROUND_ID = "current-desktop-background";
-const CURRENT_DESKTOP_BACKGROUND_BASENAME = "current-desktop-background";
-const getCurrentDesktopBackgroundLabel = () => {
-	const os = ostype();
-	if (os === "macos") return "This Mac";
-	if (os === "windows") return "This PC";
-	return "This device";
-};
-
-type WallpaperOption = {
-	id: string;
-	url: string;
-	thumbnailUrl: string;
-	rawPath: string;
-	label?: string;
-};
-
-const isCurrentDesktopBackgroundPath = (path: string | null | undefined) => {
-	if (!path) return false;
-	const filename = path.split(/[\\/]/).pop();
-	if (!filename) return false;
-	return (
-		filename.startsWith(`${CURRENT_DESKTOP_BACKGROUND_BASENAME}.`) ||
-		filename.startsWith(`${CURRENT_DESKTOP_BACKGROUND_BASENAME}-`)
-	);
-};
 
 const STEREO_MODES = [
 	{ name: "Stereo", value: "stereo" },
@@ -346,15 +247,6 @@ const CORNER_STYLE_OPTIONS = [
 	{ name: "Squircle", value: "squircle" },
 	{ name: "Rounded", value: "rounded" },
 ] satisfies Array<{ name: string; value: CornerRoundingType }>;
-
-const BACKGROUND_THEMES = {
-	macOS: "macOS",
-	dark: "Dark",
-	blue: "Blue",
-	cities: "Cities",
-	purple: "Purple",
-	orange: "Orange",
-};
 
 type CursorPresetValues = {
 	tension: number;
@@ -1849,7 +1741,7 @@ function BackgroundConfig(props: {
 	scrollRef: HTMLDivElement;
 	brandColorSwatches: OrganizationBrandColorSwatch[];
 }) {
-	const { project, setProject, editorInstance, projectHistory, selectedStyle } =
+	const { project, setProject, editorInstance, selectedStyle } =
 		useEditorContext();
 	const notchXMax = () => {
 		const width =
@@ -1858,26 +1750,9 @@ function BackgroundConfig(props: {
 	};
 	const isNoneBackground = () =>
 		project.background.padding === 0 && project.background.rounding === 0;
-	const initialCurrentDesktopBackgroundPath = () => {
-		const source = project.background.source;
-		if (source.type !== "wallpaper" || !source.path) return null;
-		return isCurrentDesktopBackgroundPath(source.path) ? source.path : null;
-	};
-	const [currentDesktopBackgroundPath, setCurrentDesktopBackgroundPath] =
-		createSignal<string | null>(initialCurrentDesktopBackgroundPath());
-
-	const [backgroundTab, setBackgroundTab] =
-		createSignal<keyof typeof BACKGROUND_THEMES>("macOS");
 	const projectBackgroundSourceTab = createMemo<BackgroundSourceTab>(() => {
-		const source = project.background.source;
-		if (
-			source.type === "wallpaper" &&
-			isCurrentDesktopBackgroundPath(source.path)
-		) {
-			return "desktop";
-		}
-
-		return source.type;
+		const type = project.background.source.type;
+		return type === "wallpaper" ? "image" : type;
 	});
 	const [backgroundSourceTab, setBackgroundSourceTab] =
 		createSignal<BackgroundSourceTab>(
@@ -1966,83 +1841,6 @@ function BackgroundConfig(props: {
 		}),
 	);
 
-	const [wallpapers] = createResource(async () => {
-		// Only load visible wallpapers initially
-		const visibleWallpaperPaths = WALLPAPER_NAMES.map(async (id) => {
-			try {
-				const path = await resolveResource(`assets/backgrounds/${id}.jpg`);
-				return { id, path };
-			} catch (_err) {
-				return { id, path: null };
-			}
-		});
-
-		// Load initial batch
-		const initialPaths = await Promise.all(visibleWallpaperPaths);
-
-		return initialPaths.flatMap(({ id, path }) => {
-			if (path === null) return [];
-			return {
-				id,
-				url: convertFileSrc(path),
-				thumbnailUrl: convertFileSrc(path.replace(/\.jpg$/, "-thumbnail.jpg")),
-				rawPath: path,
-			} satisfies WallpaperOption;
-		});
-	});
-
-	const currentDesktopBackground = createMemo<WallpaperOption | null>(() => {
-		const path = currentDesktopBackgroundPath();
-		if (!path) return null;
-
-		return {
-			id: CURRENT_DESKTOP_BACKGROUND_ID,
-			url: convertFileSrc(path),
-			thumbnailUrl: convertFileSrc(path),
-			rawPath: path,
-			label: getCurrentDesktopBackgroundLabel(),
-		};
-	});
-
-	const findStoredCurrentDesktopBackgroundPath = async () => {
-		if (currentDesktopBackgroundPath()) return currentDesktopBackgroundPath();
-
-		const assetsDir = `${editorInstance.path}/assets`;
-
-		try {
-			const importedPrefix = `${CURRENT_DESKTOP_BACKGROUND_BASENAME}-`;
-			let newest: { path: string; timestamp: number } | null = null;
-			for (const entry of await readDir(assetsDir)) {
-				if (!entry.isFile || entry.name.includes(".pending.")) continue;
-				if (!entry.name.startsWith(importedPrefix)) continue;
-				const timestamp = Number(entry.name.match(/-(\d+)\./)?.[1] ?? 0);
-				if (!newest || timestamp > newest.timestamp) {
-					newest = { path: `${assetsDir}/${entry.name}`, timestamp };
-				}
-			}
-			if (newest) return newest.path;
-		} catch {}
-
-		for (const extension of BACKGROUND_IMAGE_EXTENSIONS) {
-			const path = `${assetsDir}/${CURRENT_DESKTOP_BACKGROUND_BASENAME}.${extension}`;
-			if (await exists(path)) return path;
-		}
-
-		return null;
-	};
-
-	const wallpaperOptions = createMemo(() => wallpapers() ?? []);
-
-	const selectedWallpaper = createMemo(() => {
-		if (project.background.source.type !== "wallpaper") return null;
-
-		const path = project.background.source.path;
-		if (!path) return null;
-		if (isCurrentDesktopBackgroundPath(path)) return null;
-
-		return wallpapers()?.find((w) => path.includes(w.id)) ?? null;
-	});
-
 	// Leaving "None" seeds default padding AND rounding; real→real switches only
 	// ensure padding so an intentionally-square background keeps rounding 0. Keyed
 	// off `fromNone` because rounding is already 0 once the slider has left None.
@@ -2072,98 +1870,20 @@ function BackgroundConfig(props: {
 		});
 	};
 
-	onMount(async () => {
-		const storedCurrentDesktopBackgroundPath =
-			await findStoredCurrentDesktopBackgroundPath();
-		if (storedCurrentDesktopBackgroundPath) {
-			setCurrentDesktopBackgroundPath(storedCurrentDesktopBackgroundPath);
+	onMount(() => {
+		const source = project.background.source;
+		if (source.type === "wallpaper") {
+			setProject("background", "source", { type: "image", path: source.path });
 		}
-
-		if (
-			project.background.source.type === "wallpaper" ||
+		const path =
 			project.background.source.type === "image"
-		) {
-			const path = project.background.source.path;
-
-			if (path) {
-				if (project.background.source.type === "wallpaper") {
-					if (
-						WALLPAPER_NAMES.includes(path as (typeof WALLPAPER_NAMES)[number])
-					) {
-						const loadedWallpapers = wallpapers();
-						if (!loadedWallpapers) return;
-
-						const wallpaper = loadedWallpapers.find((w) => w.id === path);
-						if (!wallpaper?.url) return;
-
-						const radioGroupOnChange = async (photoUrl: string) => {
-							try {
-								const wallpaper = wallpapers()?.find((w) => w.url === photoUrl);
-								if (!wallpaper) return;
-
-								const rawPath = decodeURIComponent(
-									photoUrl.replace("file://", ""),
-								);
-
-								setWallpaperSource(rawPath);
-							} catch (_err) {
-								toast.error("Failed to set wallpaper");
-							}
-						};
-
-						await radioGroupOnChange(wallpaper.url);
-					}
-				} else if (project.background.source.type === "image") {
-					(async () => {
-						try {
-							const convertedPath = convertFileSrc(path);
-							await fetch(convertedPath, { method: "HEAD" });
-						} catch (_err) {
-							setProject("background", "source", {
-								type: "image",
-								path: null,
-							});
-						}
-					})();
-				}
-			}
-		}
+				? project.background.source.path
+				: null;
+		if (!path) return;
+		fetch(convertFileSrc(path), { method: "HEAD" }).catch(() => {
+			setProject("background", "source", { type: "image", path: null });
+		});
 	});
-
-	const filteredWallpapers = createMemo(() => {
-		const currentTab = backgroundTab();
-		return wallpapers()?.filter((wp) => wp.id.startsWith(currentTab)) || [];
-	});
-
-	const [scrollX, setScrollX] = createSignal(0);
-	const [reachedEndOfScroll, setReachedEndOfScroll] = createSignal(false);
-
-	const [backgroundRef, setBackgroundRef] = createSignal<HTMLDivElement>();
-
-	createEventListenerMap(
-		() => backgroundRef() ?? [],
-		{
-			/** Handle background tabs overflowing to show fade */
-			scroll: () => {
-				const el = backgroundRef();
-				if (el) {
-					setScrollX(el.scrollLeft);
-					const reachedEnd = el.scrollWidth - el.clientWidth - el.scrollLeft;
-					setReachedEndOfScroll(reachedEnd === 0);
-				}
-			},
-			//Mouse wheel and touchpad support
-			wheel: (e: WheelEvent) => {
-				const el = backgroundRef();
-				if (el) {
-					e.preventDefault();
-					el.scrollLeft +=
-						Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-				}
-			},
-		},
-		{ passive: false },
-	);
 
 	let fileInput!: HTMLInputElement;
 	const [unsplashOpen, setUnsplashOpen] = createSignal(false);
@@ -2175,46 +1895,11 @@ function BackgroundConfig(props: {
 		(path) => commands.unsplashAttribution(path),
 	);
 
-	const setWallpaperSource = (wallpaperPath: string) => {
-		const resumeHistory = projectHistory.pause();
-		batch(() => {
-			setProject("background", "source", {
-				type: "wallpaper",
-				path: wallpaperPath,
-			} as const);
-			resumeHistory();
-		});
-	};
-
 	const getValidBackgroundImageExtension = (file: File) => {
 		const extension = file.name.split(".").pop()?.toLowerCase();
 		return (
 			BACKGROUND_IMAGE_EXTENSIONS.find((value) => value === extension) ?? null
 		);
-	};
-
-	const [importingDesktopBackground, setImportingDesktopBackground] =
-		createSignal(false);
-
-	const importDesktopBackground = async () => {
-		if (importingDesktopBackground()) return;
-		setImportingDesktopBackground(true);
-		try {
-			const path = await commands.importCurrentDesktopBackground(
-				editorInstance.path,
-			);
-			const addingFromBlankBackground = isNoneBackground();
-			batch(() => {
-				setCurrentDesktopBackgroundPath(path);
-				setBackgroundSourceTab("desktop");
-				setWallpaperSource(path);
-				ensureBackgroundPresentation(addingFromBlankBackground);
-			});
-		} catch (_err) {
-			toast.error("Couldn't import your desktop wallpaper");
-		} finally {
-			setImportingDesktopBackground(false);
-		}
 	};
 
 	const BackgroundSourceTrigger = (props: {
@@ -2305,14 +1990,6 @@ function BackgroundConfig(props: {
 			return;
 		}
 		setBackgroundSourceTab(tab);
-		if (tab === "desktop") {
-			const desktopBackground = currentDesktopBackground();
-			if (desktopBackground) {
-				ensureBackgroundPresentation(fromNone);
-				setWallpaperSource(desktopBackground.rawPath);
-			}
-			return;
-		}
 		ensureBackgroundPresentation(fromNone);
 		switch (tab) {
 			case "animatedGradient": {
@@ -2362,18 +2039,6 @@ function BackgroundConfig(props: {
 						project.background.source.type === "gradient"
 							? project.background.source.angle
 							: 90,
-				});
-				break;
-			}
-			case "wallpaper": {
-				const path =
-					project.background.source.type === "wallpaper" &&
-					!isCurrentDesktopBackgroundPath(project.background.source.path)
-						? project.background.source.path
-						: null;
-				setProject("background", "source", {
-					type: "wallpaper",
-					path,
 				});
 				break;
 			}
@@ -2448,190 +2113,6 @@ function BackgroundConfig(props: {
 							</div>
 						</Show>
 						<div class="my-3.5 w-full border-t border-ed-line" />
-						<KTabs.Content value="desktop">
-							<Show
-								when={currentDesktopBackground()}
-								fallback={
-									<div class="flex flex-col gap-3 items-center justify-center p-6 w-full rounded-xl border border-dashed bg-ed-card-2 border-ed-line-strong">
-										<IconLucideMonitor class="size-6 text-ed-text-3" />
-										<span class="text-[13px] text-center text-ed-text-1">
-											Use the wallpaper from your desktop
-										</span>
-										<EditorButton
-											onClick={importDesktopBackground}
-											disabled={importingDesktopBackground()}
-											leftIcon={<IconLucideMonitor />}
-										>
-											{importingDesktopBackground()
-												? "Importing..."
-												: "Import desktop background"}
-										</EditorButton>
-									</div>
-								}
-							>
-								{(photo) => (
-									<div class="flex flex-col gap-3">
-										<button
-											type="button"
-											onClick={() => {
-												setWallpaperSource(photo().rawPath);
-												ensureBackgroundPresentation();
-											}}
-											class={cx(
-												"overflow-hidden relative w-full h-48 rounded-lg transition group",
-												project.background.source.type === "wallpaper" &&
-													project.background.source.path === photo().rawPath
-													? "ring-2 ring-ed-accent ring-offset-2 ring-offset-ed-card"
-													: "ring-1 ring-ed-line hover:ring-ed-line-strong",
-											)}
-										>
-											<img
-												src={photo().url}
-												loading="eager"
-												class="object-cover w-full h-full"
-												alt={
-													photo().label ?? getCurrentDesktopBackgroundLabel()
-												}
-											/>
-											<span class="flex absolute right-2 bottom-2 justify-center items-center w-7 h-7 rounded-sm text-white/95 bg-black/55 backdrop-blur-sm">
-												<IconLucideMonitor class="size-4" />
-											</span>
-										</button>
-										<div class="flex justify-end">
-											<EditorButton
-												onClick={importDesktopBackground}
-												disabled={importingDesktopBackground()}
-												leftIcon={<IconLucideMonitor />}
-											>
-												{importingDesktopBackground()
-													? "Importing..."
-													: "Re-import"}
-											</EditorButton>
-										</div>
-									</div>
-								)}
-							</Show>
-						</KTabs.Content>
-						<KTabs.Content value="wallpaper">
-							{/** Background Tabs */}
-							<KTabs class="overflow-hidden relative" value={backgroundTab()}>
-								<KTabs.List
-									ref={setBackgroundRef}
-									class="flex overflow-x-auto overscroll-contain relative z-10 flex-row gap-2 items-center mb-3 text-xs hide-scroll"
-									style={{
-										"-webkit-mask-image": `linear-gradient(to right, transparent, black ${
-											scrollX() > 0 ? "24px" : "0"
-										}, black calc(100% - ${
-											reachedEndOfScroll() ? "0px" : "24px"
-										}), transparent)`,
-
-										"mask-image": `linear-gradient(to right, transparent, black ${
-											scrollX() > 0 ? "24px" : "0"
-										}, black calc(100% - ${
-											reachedEndOfScroll() ? "0px" : "24px"
-										}), transparent);`,
-									}}
-								>
-									<For each={Object.entries(BACKGROUND_THEMES)}>
-										{([key, value]) => (
-											<>
-												<KTabs.Trigger
-													onClick={() =>
-														setBackgroundTab(
-															key as keyof typeof BACKGROUND_THEMES,
-														)
-													}
-													value={key}
-													class="flex relative z-10 flex-1 justify-center items-center px-2.5 h-6 text-[12px] font-medium bg-transparent rounded-[7px] border-0 transition-colors duration-200 text-ed-text-2 not-data-selected:hover:text-ed-text-1 data-selected:bg-ed-ctl-hover group data-selected:text-ed-text-1 disabled:opacity-50 focus:outline-hidden"
-												>
-													{value}
-												</KTabs.Trigger>
-											</>
-										)}
-									</For>
-								</KTabs.List>
-							</KTabs>
-							{/** End of Background Tabs */}
-							<KRadioGroup
-								value={
-									project.background.source.type === "wallpaper"
-										? (selectedWallpaper()?.url ?? undefined)
-										: undefined
-								}
-								onChange={(photoUrl) => {
-									try {
-										const wallpaper = wallpaperOptions().find(
-											(w) => w.url === photoUrl,
-										);
-										if (!wallpaper) return;
-
-										// Get the raw path without any URL prefixes
-
-										setWallpaperSource(wallpaper.rawPath);
-
-										ensureBackgroundPresentation();
-									} catch (_err) {
-										toast.error("Failed to set wallpaper");
-									}
-								}}
-								class="grid grid-cols-6 gap-1.5 h-auto"
-							>
-								<Show
-									when={!wallpapers.loading}
-									fallback={
-										<div class="flex col-span-6 justify-center items-center h-32 text-ed-text-2">
-											<div class="flex flex-col gap-2 items-center">
-												<DotGridLoader class="size-5" />
-												<span>Loading wallpapers...</span>
-											</div>
-										</div>
-									}
-								>
-									<For each={filteredWallpapers().slice(0, 18)}>
-										{(photo) => (
-											<KRadioGroup.Item
-												value={photo.url}
-												class="relative h-[34px] group"
-											>
-												<KRadioGroup.ItemInput class="peer" />
-												<KRadioGroup.ItemControl class="overflow-hidden w-full h-full rounded-md transition not-data-checked:hover:ring-1 not-data-checked:hover:ring-ed-line-strong data-checked:ring-2 data-checked:ring-ed-accent data-checked:ring-offset-2 data-checked:ring-offset-ed-card">
-													<img
-														src={photo.thumbnailUrl}
-														loading="eager"
-														class="object-cover w-full h-full"
-														alt="Wallpaper option"
-													/>
-												</KRadioGroup.ItemControl>
-											</KRadioGroup.Item>
-										)}
-									</For>
-									<Collapsible class="col-span-6">
-										<Collapsible.Content class="animate-in slide-in-from-top-2 fade-in">
-											<div class="grid grid-cols-6 gap-1.5">
-												<For each={filteredWallpapers()}>
-													{(photo) => (
-														<KRadioGroup.Item
-															value={photo.url}
-															class="relative h-[34px] group"
-														>
-															<KRadioGroup.ItemInput class="peer" />
-															<KRadioGroup.ItemControl class="overflow-hidden w-full h-full rounded-md transition data-checked:ring-2 data-checked:ring-ed-accent data-checked:ring-offset-2 data-checked:ring-offset-ed-card">
-																<img
-																	src={photo.thumbnailUrl}
-																	alt="Wallpaper option"
-																	class="object-cover w-full h-full"
-																	loading="lazy"
-																/>
-															</KRadioGroup.ItemControl>
-														</KRadioGroup.Item>
-													)}
-												</For>
-											</div>
-										</Collapsible.Content>
-									</Collapsible>
-								</Show>
-							</KRadioGroup>
-						</KTabs.Content>
 						<KTabs.Content value="image">
 							<Show
 								when={
@@ -3139,74 +2620,6 @@ function BackgroundConfig(props: {
 							</div>
 						</KCollapsible.Content>
 					</KCollapsible>
-					<Field
-						inline
-						name="Shadow"
-						value={`${(project.background.shadow ?? 0).toFixed(1)}%`}
-					>
-						<Slider
-							value={[project.background.shadow ?? 0]}
-							onChange={(v) => {
-								batch(() => {
-									setProject("background", "shadow", v[0]);
-									// Initialize advanced shadow settings if they don't exist and shadow is enabled
-									if (v[0] > 0 && !project.background.advancedShadow) {
-										setProject("background", "advancedShadow", {
-											size: 50,
-											opacity: 18,
-											blur: 50,
-										});
-									}
-								});
-							}}
-							minValue={0}
-							maxValue={100}
-							step={0.1}
-							formatTooltip="%"
-						/>
-					</Field>
-					<ShadowSettings
-						scrollRef={props.scrollRef}
-						size={{
-							value: [project.background.advancedShadow?.size ?? 50],
-							onChange: (v) => {
-								setProject("background", "advancedShadow", {
-									...(project.background.advancedShadow ?? {
-										size: 50,
-										opacity: 18,
-										blur: 50,
-									}),
-									size: v[0],
-								});
-							},
-						}}
-						opacity={{
-							value: [project.background.advancedShadow?.opacity ?? 18],
-							onChange: (v) => {
-								setProject("background", "advancedShadow", {
-									...(project.background.advancedShadow ?? {
-										size: 50,
-										opacity: 18,
-										blur: 50,
-									}),
-									opacity: v[0],
-								});
-							},
-						}}
-						blur={{
-							value: [project.background.advancedShadow?.blur ?? 50],
-							onChange: (v) => {
-								setProject("background", "advancedShadow", {
-									...(project.background.advancedShadow ?? {
-										size: 50,
-										opacity: 18,
-										blur: 50,
-									}),
-									blur: v[0],
-								});
-							},
-						}}
-					/>
 				</Collapse>
 				<Show when={!selectedStyle()}>
 					<ColorCorrectionSection target="screen" scrollRef={props.scrollRef} />

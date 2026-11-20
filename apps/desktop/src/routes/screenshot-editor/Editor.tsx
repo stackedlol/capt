@@ -27,7 +27,7 @@ import { composeEventHandlers } from "~/utils/composeEventHandlers";
 import IconCapCircleX from "~icons/cap/circle-x";
 import IconLucideMaximize from "~icons/lucide/maximize";
 import IconLucideRatio from "~icons/lucide/ratio";
-import { AnnotationConfigBar } from "./AnnotationConfig";
+import { AnnotationConfigBar, DrawToolbar } from "./AnnotationConfig";
 import { type Annotation, useScreenshotEditorContext } from "./context";
 import { Header } from "./Header";
 import { LayersPanel } from "./LayersPanel";
@@ -140,6 +140,10 @@ export function Editor() {
 						setActiveTool("draw");
 						setSelectedAnnotationId(null);
 						break;
+					case "x":
+						setActiveTool("erase");
+						setSelectedAnnotationId(null);
+						break;
 					case "t":
 						setActiveTool("text");
 						setSelectedAnnotationId(null);
@@ -180,6 +184,7 @@ export function Editor() {
 			<div class="relative">
 				<Header />
 				<AnnotationConfigBar />
+				<DrawToolbar />
 			</div>
 			<div class="flex overflow-y-hidden flex-1 gap-0 pb-0 w-full min-h-0 leading-5">
 				<Show when={layersPanelOpen()}>

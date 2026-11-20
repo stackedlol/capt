@@ -29,12 +29,24 @@ export function AnnotationLayer(props: {
 		setAnnotations,
 		activeTool,
 		setActiveTool,
+		drawBrush,
 		selectedAnnotationId,
 		setSelectedAnnotationId,
 		projectHistory,
 	} = useScreenshotEditorContext();
 
+	let svgRef!: SVGSVGElement;
 	const [isDrawing, setIsDrawing] = createSignal(false);
+	const [isErasing, setIsErasing] = createSignal(false);
+	const [eraserPoint, setEraserPoint] = createSignal<{
+		x: number;
+		y: number;
+	} | null>(null);
+	let eraseSnapshot: {
+		project: ScreenshotProject;
+		annotations: Annotation[];
+	} | null = null;
+	let erasedAny = false;
 	const [dragState, setDragState] = createSignal<{
 		id: string;
 		action: "move" | "resize";
@@ -141,11 +153,8 @@ export function AnnotationLayer(props: {
 	});
 
 	// Helper to get coordinates in SVG space
-	const getSvgPoint = (
-		e: MouseEvent,
-		svg: SVGSVGElement,
-	): { x: number; y: number } => {
-		const rect = svg.getBoundingClientRect();
+	const getSvgPoint = (e: MouseEvent): { x: number; y: number } => {
+		const rect = svgRef.getBoundingClientRect();
 		const x = e.clientX - rect.left;
 		const y = e.clientY - rect.top;
 		// Scale to viewBox
@@ -173,14 +182,24 @@ export function AnnotationLayer(props: {
 			return;
 		}
 
+		if (tool === "erase") {
+			eraseSnapshot = {
+				project: structuredClone(unwrap(project)),
+				annotations: structuredClone(unwrap(annotations)),
+			};
+			erasedAny = false;
+			setIsErasing(true);
+			eraseAt(getSvgPoint(e));
+			return;
+		}
+
 		// Snapshot for drawing
 		drawSnapshot = {
 			project: structuredClone(unwrap(project)),
 			annotations: structuredClone(unwrap(annotations)),
 		};
 
-		const svg = e.currentTarget as SVGSVGElement;
-		const point = getSvgPoint(e, svg);
+		const point = getSvgPoint(e);
 		const startX =
 			tool === "mask"
 				? clampValue(
@@ -200,11 +219,8 @@ export function AnnotationLayer(props: {
 
 		setIsDrawing(true);
 		const id = crypto.randomUUID();
-		const styleSource =
-			tool === "draw"
-				? (annotations.find((a) => a.id === selectedAnnotationId()) ??
-					[...annotations].reverse().find((a) => a.type === "draw"))
-				: undefined;
+		const brush = drawBrush();
+		const isMarker = tool === "draw" && brush.kind === "marker";
 		const newAnn: Annotation = {
 			id,
 			type: tool as AnnotationType,
@@ -212,13 +228,11 @@ export function AnnotationLayer(props: {
 			y: startY,
 			width: 0,
 			height: 0,
-			strokeColor:
-				tool === "mask"
-					? "transparent"
-					: (styleSource?.strokeColor ?? "#F05656"),
-			strokeWidth: tool === "mask" ? 0 : (styleSource?.strokeWidth ?? 4),
+			strokeColor: tool === "mask" ? "transparent" : brush.color,
+			strokeWidth:
+				tool === "mask" ? 0 : isMarker ? brush.width * 3 : brush.width,
 			fillColor: "transparent",
-			opacity: styleSource?.opacity ?? 1,
+			opacity: isMarker ? 0.4 : 1,
 			rotation: 0,
 			text: tool === "text" ? "Text" : null,
 			maskType: tool === "mask" ? "pixelate" : null,
@@ -238,9 +252,34 @@ export function AnnotationLayer(props: {
 		}
 	};
 
+	const eraserRadius = () =>
+		props.cssWidth === 0 ? 0 : (10 / props.cssWidth) * props.bounds.width;
+
+	const eraseAt = (point: { x: number; y: number }) => {
+		const radius = eraserRadius();
+		const hits = annotations
+			.filter(
+				(ann) =>
+					ann.type === "draw" &&
+					strokeHitsPoint(ann, point, radius + ann.strokeWidth / 2),
+			)
+			.map((ann) => ann.id);
+		if (hits.length === 0) return;
+		erasedAny = true;
+		setAnnotations((prev) => prev.filter((a) => !hits.includes(a.id)));
+		if (hits.includes(selectedAnnotationId() ?? "")) {
+			setSelectedAnnotationId(null);
+		}
+	};
+
 	const handleMouseMove = (e: MouseEvent) => {
-		const svg = e.currentTarget as SVGSVGElement;
-		const point = getSvgPoint(e, svg);
+		const point = getSvgPoint(e);
+
+		if (activeTool() === "erase") {
+			setEraserPoint(point);
+			if (isErasing()) eraseAt(point);
+			return;
+		}
 
 		if (isDrawing() && tempAnnotation()) {
 			const temp = tempAnnotation();
@@ -435,16 +474,32 @@ export function AnnotationLayer(props: {
 	};
 
 	const handleMouseUp = () => {
+		if (isErasing()) {
+			if (erasedAny && eraseSnapshot) projectHistory.push(eraseSnapshot);
+			eraseSnapshot = null;
+			erasedAny = false;
+			setIsErasing(false);
+			return;
+		}
+
 		const tempAnn = tempAnnotation();
 		if (isDrawing() && tempAnn) {
 			const ann = { ...tempAnn };
 
 			if (ann.type === "draw") {
-				if (!ann.points || ann.points.length < 2) {
+				if (!ann.points || ann.points.length === 0) {
 					setTempAnnotation(null);
 					setIsDrawing(false);
 					drawSnapshot = null;
 					return;
+				}
+				if (ann.points.length === 1) {
+					const [px, py] = ann.points[0];
+					ann.points = [
+						[px, py],
+						[px + 0.01, py],
+					];
+					ann.width = 0.01;
 				}
 				const w = ann.width || 1;
 				const h = ann.height || 1;
@@ -456,7 +511,6 @@ export function AnnotationLayer(props: {
 				setAnnotations((prev) => [...prev, ann]);
 				setTempAnnotation(null);
 				setIsDrawing(false);
-				setSelectedAnnotationId(ann.id);
 				return;
 			}
 
@@ -571,9 +625,7 @@ export function AnnotationLayer(props: {
 		e.stopPropagation();
 		window.getSelection()?.removeAllRanges();
 
-		const svg = (e.currentTarget as Element).closest("svg");
-		if (!svg) return;
-		const point = getSvgPoint(e, svg);
+		const point = getSvgPoint(e);
 		const annotation = annotations.find((a) => a.id === id);
 
 		if (annotation) {
@@ -608,6 +660,12 @@ export function AnnotationLayer(props: {
 		}
 	};
 
+	createEffect(() => {
+		if (!isDrawing() && !isErasing() && !dragState()) return;
+		window.addEventListener("mouseup", handleMouseUp);
+		onCleanup(() => window.removeEventListener("mouseup", handleMouseUp));
+	});
+
 	const handleSize = createMemo(() => {
 		if (props.cssWidth === 0) return 0;
 		return (10 / props.cssWidth) * props.bounds.width;
@@ -615,6 +673,7 @@ export function AnnotationLayer(props: {
 
 	return (
 		<svg
+			ref={svgRef}
 			viewBox={`${props.bounds.x} ${props.bounds.y} ${props.bounds.width} ${props.bounds.height}`}
 			style={{
 				width: `${props.cssWidth}px`,
@@ -632,10 +691,16 @@ export function AnnotationLayer(props: {
 							: "grab"
 						: undefined,
 			}}
-			class={activeTool() !== "select" ? "cursor-crosshair" : ""}
+			class={
+				activeTool() === "erase"
+					? "cursor-none"
+					: activeTool() !== "select"
+						? "cursor-crosshair"
+						: ""
+			}
 			onMouseDown={handleMouseDown}
 			onMouseMove={handleMouseMove}
-			onMouseUp={handleMouseUp}
+			onMouseLeave={() => setEraserPoint(null)}
 		>
 			<style>{`
 				.text-hover-overlay {
@@ -788,8 +853,52 @@ export function AnnotationLayer(props: {
 					);
 				}}
 			</Show>
+			<Show when={activeTool() === "erase" && eraserPoint()}>
+				{(point) => (
+					<circle
+						cx={point().x}
+						cy={point().y}
+						r={eraserRadius()}
+						fill="rgba(255,255,255,0.25)"
+						stroke="rgba(0,0,0,0.6)"
+						stroke-width={eraserRadius() / 8}
+						style={{ "pointer-events": "none" }}
+					/>
+				)}
+			</Show>
 		</svg>
 	);
+}
+
+function strokeHitsPoint(
+	ann: Annotation,
+	point: { x: number; y: number },
+	tolerance: number,
+): boolean {
+	const points = ann.points;
+	if (!points || points.length === 0) return false;
+	const w = ann.width || 1;
+	const h = ann.height || 1;
+	const abs = points.map((p) => [ann.x + p[0] * w, ann.y + p[1] * h]);
+	const tol2 = tolerance * tolerance;
+	for (let i = 0; i < abs.length - 1; i++) {
+		const [ax, ay] = abs[i];
+		const [bx, by] = abs[i + 1];
+		const dx = bx - ax;
+		const dy = by - ay;
+		const len2 = dx * dx + dy * dy;
+		const t =
+			len2 === 0
+				? 0
+				: Math.max(
+						0,
+						Math.min(1, ((point.x - ax) * dx + (point.y - ay) * dy) / len2),
+					);
+		const ex = ax + t * dx - point.x;
+		const ey = ay + t * dy - point.y;
+		if (ex * ex + ey * ey <= tol2) return true;
+	}
+	return false;
 }
 
 function smoothPathFromPoints(points: [number, number][]): string {

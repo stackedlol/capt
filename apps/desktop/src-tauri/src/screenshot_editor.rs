@@ -1057,25 +1057,6 @@ pub async fn prewarm_screenshot_renderer() {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn prewarm_screenshot_background(path: String) -> Result<(), String> {
-    let Some(gpu) = gpu_context::get_shared_gpu().await else {
-        return Ok(());
-    };
-
-    let Some(clean_path) = cap_rendering::clean_background_path(&path) else {
-        return Ok(());
-    };
-
-    let _ = gpu
-        .background_cache
-        .ensure(&gpu.device, &gpu.queue, &clean_path)
-        .await;
-
-    Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
 pub async fn update_screenshot_config(
     instance: WindowScreenshotEditorInstance,
     config: ProjectConfiguration,

@@ -4757,14 +4757,8 @@ impl ProjectUniforms {
                             descriptor.zoom_amount,
                             0.0,
                         ],
-                        shadow: if decorated {
-                            project.background.shadow
-                                * split_fade
-                                * camera3d_shadow_fade
-                                * takeover_accessory_fade
-                        } else {
-                            0.0
-                        },
+                        // The screen card is always flat: no drop shadow.
+                        shadow: 0.0,
                         shadow_size: project
                             .background
                             .advanced_shadow
@@ -4887,10 +4881,8 @@ impl ProjectUniforms {
                         descriptor.zoom_amount,
                         0.0,
                     ],
-                    shadow: project.background.shadow
-                        * display_decoration_fade
-                        * camera3d_shadow_fade
-                        * takeover_display_fade,
+                    // The screen card is always flat: no drop shadow.
+                    shadow: 0.0,
                     shadow_size: project
                         .background
                         .advanced_shadow
@@ -5478,6 +5470,7 @@ mod tests {
     #[test]
     fn click_ripples_share_cursor_freeze_without_freezing_the_animation() {
         let mut project = ProjectConfiguration::default();
+        project.cursor.hide = false;
         project.cursor.ripple.enabled = true;
         project.cursor.ripple.duration = 1.0;
         let events = CursorEvents {
@@ -5510,6 +5503,7 @@ mod tests {
     #[test]
     fn click_ripples_preserve_click_positions_before_the_freeze_or_without_it() {
         let mut project = ProjectConfiguration::default();
+        project.cursor.hide = false;
         project.cursor.ripple.enabled = true;
         let events = CursorEvents {
             clicks: vec![ripple_click(8_500.0, true)],
@@ -5534,6 +5528,7 @@ mod tests {
     #[test]
     fn click_ripples_exclude_future_expired_and_release_events() {
         let mut project = ProjectConfiguration::default();
+        project.cursor.hide = false;
         project.cursor.ripple.enabled = true;
         project.cursor.ripple.duration = 1.0;
         let events = CursorEvents {
@@ -9768,6 +9763,7 @@ mod project_uniforms_tests {
         let source = DecodedFrame::new(vec![160; 320 * 180 * 4], size.x, size.y);
         for base_raw in [true, false] {
             let mut project = ProjectConfiguration::default();
+            project.cursor.hide = false;
             project.cursor.raw = base_raw;
             project.cursor.set_cursor_type(CursorType::Circle);
             project.cursor.motion_blur = 0.6;
@@ -9990,6 +9986,7 @@ mod project_uniforms_tests {
             .collect(),
         };
         let mut project = ProjectConfiguration::default();
+        project.cursor.hide = false;
         project.cursor.set_cursor_type(CursorType::Circle);
         project.cursor.hide_when_idle = true;
         project.cursor.hide_when_idle_delay = 0.5;
@@ -10422,6 +10419,7 @@ mod project_uniforms_tests {
         let mut constants = cursor_test_constants().await;
         constants.options.camera_size = Some(XY::new(1280, 720));
         let mut project = ProjectConfiguration::default();
+        project.cursor.hide = false;
         project.background.source = BackgroundSource::Color {
             value: [255, 255, 255],
             alpha: 255,

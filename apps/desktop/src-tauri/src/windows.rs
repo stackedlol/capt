@@ -1191,7 +1191,6 @@ pub enum CapWindowId {
     CaptureArea,
     Camera,
     RecordingControls,
-    ModeSelect,
     Debug,
     ScreenshotEditor { id: u32 },
     Teleprompter,
@@ -1209,7 +1208,6 @@ impl FromStr for CapWindowId {
             // legacy identifier
             "in-progress-recording" => Self::RecordingControls,
             "recordings-overlay" => Self::RecordingsOverlay,
-            "mode-select" => Self::ModeSelect,
             "debug" => Self::Debug,
             "teleprompter" => Self::Teleprompter,
             s if s.starts_with("editor-") => Self::Editor {
@@ -1256,7 +1254,6 @@ impl std::fmt::Display for CapWindowId {
             }
             Self::RecordingControls => write!(f, "in-progress-recording"), // legacy identifier
             Self::RecordingsOverlay => write!(f, "recordings-overlay"),
-            Self::ModeSelect => write!(f, "mode-select"),
             Self::Editor { id } => write!(f, "editor-{id}"),
             Self::Debug => write!(f, "debug"),
             Self::ScreenshotEditor { id } => write!(f, "screenshot-editor-{id}"),
@@ -1286,7 +1283,6 @@ impl CapWindowId {
             Self::RecordingControls => "Cap Recording Controls".to_string(),
             Self::Editor { .. } => "Cap Editor".to_string(),
             Self::ScreenshotEditor { .. } => "Cap Screenshot Editor".to_string(),
-            Self::ModeSelect => "Cap Mode Selection".to_string(),
             Self::Camera => "Cap Camera".to_string(),
             Self::RecordingsOverlay => "Cap Recordings Overlay".to_string(),
             Self::TargetSelectOverlay { .. } => "Cap Target Select".to_string(),
@@ -1299,11 +1295,7 @@ impl CapWindowId {
     pub fn activates_dock(&self) -> bool {
         matches!(
             self,
-            Self::Main
-                | Self::Editor { .. }
-                | Self::ScreenshotEditor { .. }
-                | Self::Settings
-                | Self::ModeSelect
+            Self::Main | Self::Editor { .. } | Self::ScreenshotEditor { .. } | Self::Settings
         )
     }
 
@@ -1359,7 +1351,6 @@ impl CapWindowId {
             Self::ScreenshotEditor { .. } => (800.0, 600.0),
             Self::Settings => (780.0, 560.0),
             Self::Camera => (200.0, 200.0),
-            Self::ModeSelect => (580.0, 340.0),
             _ => return None,
         })
     }
@@ -1395,7 +1386,6 @@ pub enum ShowCapWindow {
         #[serde(default)]
         capture_target: Option<ScreenCaptureTarget>,
     },
-    ModeSelect,
     ScreenshotEditor {
         path: PathBuf,
     },
@@ -2348,40 +2338,6 @@ impl ShowCapWindow {
                 lock_window_text_scale(&window);
 
                 fit_content_window_bounds(&window, &_id, true).await;
-
-                window.show().ok();
-                window.set_focus().ok();
-
-                window
-            }
-            Self::ModeSelect => {
-                crate::hide_main_window(app);
-
-                let window = self
-                    .window_builder(app, "/mode-select")
-                    .inner_size(580.0, 340.0)
-                    .min_inner_size(580.0, 340.0)
-                    .resizable(false)
-                    .maximized(false)
-                    .maximizable(false)
-                    .focused(true)
-                    .shadow(true)
-                    .build()?;
-                lock_window_text_scale(&window);
-
-                let (pos_x, pos_y) = cursor_monitor.center_position(580.0, 340.0);
-                let _ = window.set_position(cursor_monitor.position(pos_x, pos_y));
-
-                #[cfg(windows)]
-                {
-                    use tauri::LogicalSize;
-                    if let Err(e) = window.set_size(LogicalSize::new(580.0, 340.0)) {
-                        warn!("Failed to set ModeSelect window size on Windows: {}", e);
-                    }
-                    if let Err(e) = window.set_position(cursor_monitor.position(pos_x, pos_y)) {
-                        warn!("Failed to position ModeSelect window on Windows: {}", e);
-                    }
-                }
 
                 window.show().ok();
                 window.set_focus().ok();
@@ -3427,7 +3383,6 @@ impl ShowCapWindow {
             ShowCapWindow::CaptureArea { .. } => CapWindowId::CaptureArea,
             ShowCapWindow::Camera { .. } => CapWindowId::Camera,
             ShowCapWindow::InProgressRecording { .. } => CapWindowId::RecordingControls,
-            ShowCapWindow::ModeSelect => CapWindowId::ModeSelect,
             ShowCapWindow::ScreenshotEditor { path } => {
                 let state = app.state::<ScreenshotEditorWindowIds>();
                 let id = project_window_id_for_key(&state.ids, &project_window_key(path))

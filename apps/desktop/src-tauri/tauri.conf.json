@@ -33,7 +33,6 @@
 		}
 	},
 	"plugins": {
-		"updater": { "active": false, "pubkey": "" },
 		"deep-link": {
 			"desktop": {
 				"schemes": ["cap-desktop"]
@@ -42,7 +41,6 @@
 	},
 	"bundle": {
 		"active": true,
-		"createUpdaterArtifacts": true,
 		"targets": "all",
 		"externalBin": [
 			"binaries/cap-muxer",
@@ -57,13 +55,6 @@
 			"icons/icon.ico"
 		],
 		"resources": {
-			"assets/backgrounds/macOS/*": "assets/backgrounds/macOS/",
-			"assets/backgrounds/blue/*": "assets/backgrounds/blue/",
-			"assets/backgrounds/cities/*": "assets/backgrounds/cities/",
-			"assets/backgrounds/dark/*": "assets/backgrounds/dark/",
-			"assets/backgrounds/orange/*": "assets/backgrounds/orange/",
-			"assets/backgrounds/purple/*": "assets/backgrounds/purple/",
-			"../src/assets/rive/*.riv": "assets/rive/",
 			"../src/assets/music/*.mp3": "assets/music/"
 		},
 		"macOS": {

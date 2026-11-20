@@ -257,7 +257,12 @@ mod tests {
         let ops: Vec<FxOp> = nodes.iter().map(|n| n.op).collect();
         assert_eq!(
             ops,
-            [FxOp::TiltShift, FxOp::LightLeak, FxOp::FilmGrade, FxOp::Orbit]
+            [
+                FxOp::TiltShift,
+                FxOp::LightLeak,
+                FxOp::FilmGrade,
+                FxOp::Orbit
+            ]
         );
     }
 

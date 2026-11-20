@@ -3,6 +3,7 @@ import type { Component } from "solid-js";
 import Tooltip from "~/components/Tooltip";
 import IconLucideArrowUpRight from "~icons/lucide/arrow-up-right";
 import IconLucideCircle from "~icons/lucide/circle";
+import IconLucideEraser from "~icons/lucide/eraser";
 import IconLucideEyeOff from "~icons/lucide/eye-off";
 import IconLucideLayers from "~icons/lucide/layers";
 import IconLucideMousePointer2 from "~icons/lucide/mouse-pointer-2";
@@ -45,6 +46,12 @@ export function AnnotationTools() {
 				icon={IconLucidePencil}
 				label="Draw"
 				shortcut="D"
+			/>
+			<ToolButton
+				tool="erase"
+				icon={IconLucideEraser}
+				label="Eraser"
+				shortcut="X"
 			/>
 			<ToolButton
 				tool="arrow"

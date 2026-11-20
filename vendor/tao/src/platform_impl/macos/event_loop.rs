@@ -297,6 +297,14 @@ pub fn stop_app_on_panic<F: FnOnce() -> R + UnwindSafe, R>(
         let panic_info = panic_info.upgrade().unwrap();
         panic_info.set_panic(e);
       }
+      // Capt: once the main loop has panicked nothing is dispatched any more, and in
+      // practice `[NSApp run]` has not always returned after `stop:` (the app sat
+      // alive with dead windows). Give the normal unwind a moment, then exit.
+      std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        eprintln!("tao: main event loop panicked and did not exit; terminating process");
+        std::process::exit(101);
+      });
       unsafe {
         let app_class = class!(NSApplication);
         let app: Retained<NSApplication> = msg_send![app_class, sharedApplication];

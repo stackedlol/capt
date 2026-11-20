@@ -1,15 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 #[cfg(target_os = "macos")]
-use crate::{general_settings::GeneralSettingsStore, windows::CapWindowId};
-#[cfg(target_os = "macos")]
 use cidre::{av, sc};
 #[cfg(target_os = "macos")]
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
 #[cfg(target_os = "macos")]
 use std::{
     future::Future,
-    str::FromStr,
     sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering},
     time::Duration,
 };
@@ -153,14 +150,6 @@ fn macos_prepare_permission_request(app: &tauri::AppHandle, focus_app: bool) {
         return;
     }
 
-    if let Err(err) = app.set_dock_visibility(true) {
-        tracing::warn!("Failed to show dock icon for permission request: {err}");
-    }
-
-    if let Err(err) = app.set_activation_policy(tauri::ActivationPolicy::Regular) {
-        tracing::warn!("Failed to set activation policy to Regular: {err}");
-    }
-
     if !focus_app {
         return;
     }
@@ -174,19 +163,6 @@ fn macos_prepare_permission_request(app: &tauri::AppHandle, focus_app: bool) {
             current_app
                 .activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
         }
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn macos_sync_activation_policy(app: &tauri::AppHandle, should_show_dock: bool) {
-    let policy = if should_show_dock {
-        tauri::ActivationPolicy::Regular
-    } else {
-        tauri::ActivationPolicy::Accessory
-    };
-
-    if let Err(err) = app.set_activation_policy(policy) {
-        tracing::warn!("Failed to update activation policy: {err}");
     }
 }
 
@@ -226,33 +202,10 @@ pub(crate) fn sync_macos_dock_visibility(app: &tauri::AppHandle) {
         return;
     }
 
-    let should_hide_dock = GeneralSettingsStore::get(app)
-        .ok()
-        .flatten()
-        .is_some_and(|settings| settings.hide_dock_icon);
-
-    let has_visible_panel_window = app.webview_windows().iter().any(|(label, window)| {
-        CapWindowId::from_str(label)
-            .map(|id| !id.activates_dock() && window.is_visible().unwrap_or(false))
-            .unwrap_or(false)
-    });
-
-    if has_visible_panel_window && should_hide_dock {
-        return;
-    }
-
-    let has_visible_dock_window = app.webview_windows().iter().any(|(label, window)| {
-        CapWindowId::from_str(label)
-            .map(|window_id| window_id.activates_dock() && window.is_visible().unwrap_or(false))
-            .unwrap_or(false)
-    });
-
-    let should_show_dock = !should_hide_dock || has_visible_dock_window;
-
-    macos_sync_activation_policy(app, should_show_dock);
-
-    if let Err(err) = app.set_dock_visibility(should_show_dock) {
-        tracing::warn!("Failed to update dock visibility: {err}");
+    // capt never lives in the Dock (LSUIElement in Info.plist); re-assert it
+    // here in case anything flipped the policy back to Regular.
+    if let Err(err) = app.set_activation_policy(tauri::ActivationPolicy::Accessory) {
+        tracing::warn!("Failed to update activation policy: {err}");
     }
 }
 

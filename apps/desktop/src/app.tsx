@@ -65,8 +65,6 @@ const EditorPage = lazy(() => import("./routes/editor"));
 const InProgressRecordingPage = lazy(
 	() => import("./routes/in-progress-recording"),
 );
-const ModeSelectPage = lazy(() => import("./routes/mode-select"));
-const NotificationsPage = lazy(() => import("./routes/notifications"));
 const RecordingsOverlayPage = lazy(() => import("./routes/recordings-overlay"));
 const ScreenshotEditorPage = lazy(() => import("./routes/screenshot-editor"));
 const TargetSelectOverlayPage = lazy(
@@ -198,8 +196,6 @@ function Inner() {
 						path="/in-progress-recording"
 						component={InProgressRecordingPage}
 					/>
-					<Route path="/mode-select" component={ModeSelectPage} />
-					<Route path="/notifications" component={NotificationsPage} />
 					<Route path="/recordings-overlay" component={RecordingsOverlayPage} />
 					<Route
 						path="/screenshot-editor"

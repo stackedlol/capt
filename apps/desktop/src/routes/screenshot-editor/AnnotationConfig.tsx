@@ -6,6 +6,147 @@ import { BACKGROUND_COLORS, hexToRgb, RgbInput, rgbToHex } from "./ColorPicker";
 import { type Annotation, useScreenshotEditorContext } from "./context";
 import { Slider } from "./ui";
 
+const SKETCH_COLORS = [
+	"#F05656",
+	"#F7A23B",
+	"#F5D90A",
+	"#3DD68C",
+	"#3E63DD",
+	"#1B2D6B",
+	"#FFFFFF",
+	"#111111",
+];
+
+export function DrawToolbar() {
+	const {
+		activeTool,
+		setActiveTool,
+		drawBrush,
+		setDrawBrush,
+		annotations,
+		setAnnotations,
+		projectHistory,
+		layersPanelOpen,
+	} = useScreenshotEditorContext();
+
+	const sketching = () => activeTool() === "draw" || activeTool() === "erase";
+	const strokeCount = () => annotations.filter((a) => a.type === "draw").length;
+	const mode = () => (activeTool() === "erase" ? "erase" : drawBrush().kind);
+	const setMode = (next: "pen" | "marker" | "erase") => {
+		if (next === "erase") {
+			setActiveTool("erase");
+			return;
+		}
+		setActiveTool("draw");
+		setDrawBrush({ ...drawBrush(), kind: next });
+	};
+	const setColor = (color: string) => {
+		setDrawBrush({ ...drawBrush(), color });
+		if (activeTool() === "erase") setActiveTool("draw");
+	};
+
+	return (
+		<Show when={sketching()}>
+			<div
+				class={cx(
+					"absolute top-14 right-0 z-10 border-b border-gray-3 bg-gray-1 dark:bg-gray-2 animate-in fade-in slide-in-from-top-1 duration-150 transition-[left]",
+					layersPanelOpen() ? "left-56" : "left-0",
+				)}
+			>
+				<div class="flex items-center justify-center gap-6 px-4 h-11">
+					<div class="flex gap-1">
+						<For
+							each={
+								[
+									["pen", "Pen", "D"],
+									["marker", "Marker", "D"],
+									["erase", "Eraser", "X"],
+								] as const
+							}
+						>
+							{([id, label, kbd]) => (
+								<Tooltip content={label} kbd={[kbd]}>
+									<button
+										type="button"
+										class={cx(
+											"px-2.5 h-6 rounded-md text-xs font-medium transition-colors",
+											mode() === id
+												? "bg-blue-9 text-white"
+												: "bg-gray-3 text-gray-11 hover:bg-gray-4",
+										)}
+										onClick={() => setMode(id)}
+									>
+										{label}
+									</button>
+								</Tooltip>
+							)}
+						</For>
+					</div>
+
+					<ConfigItem label="Color">
+						<div class="flex items-center gap-1.5">
+							<For each={SKETCH_COLORS}>
+								{(color) => (
+									<button
+										type="button"
+										aria-label={color}
+										class={cx(
+											"size-5 rounded-sm border border-black/15 transition-transform hover:scale-110 active:scale-95",
+											mode() !== "erase" &&
+												drawBrush().color.toLowerCase() ===
+													color.toLowerCase() &&
+												"ring-2 ring-blue-9 ring-offset-1 ring-offset-gray-1",
+										)}
+										style={{ "background-color": color }}
+										onClick={() => setColor(color)}
+									/>
+								)}
+							</For>
+							<ColorPickerButton
+								value={drawBrush().color}
+								onChange={setColor}
+							/>
+						</div>
+					</ConfigItem>
+
+					<ConfigItem label="Size" value={`${drawBrush().width}px`}>
+						<Slider
+							value={[drawBrush().width]}
+							onChange={(v) => setDrawBrush({ ...drawBrush(), width: v[0] })}
+							minValue={1}
+							maxValue={20}
+							step={1}
+							class="w-20"
+						/>
+					</ConfigItem>
+
+					<div class="w-px h-5 bg-gray-4" />
+
+					<button
+						type="button"
+						disabled={strokeCount() === 0}
+						class="text-xs text-gray-11 font-medium hover:text-gray-12 transition-colors disabled:opacity-40"
+						onClick={() => {
+							projectHistory.push();
+							setAnnotations((prev) => prev.filter((a) => a.type !== "draw"));
+						}}
+					>
+						Clear sketch
+					</button>
+
+					<button
+						type="button"
+						class="text-xs text-blue-11 font-medium hover:text-blue-9 transition-colors"
+						onClick={() => setActiveTool("select")}
+					>
+						Done
+					</button>
+				</div>
+			</div>
+		</Show>
+	);
+}
+
 export function AnnotationConfigBar() {
 	const {
 		annotations,
@@ -14,10 +155,13 @@ export function AnnotationConfigBar() {
 		projectHistory,
 		setSelectedAnnotationId,
 		layersPanelOpen,
+		activeTool,
 	} = useScreenshotEditorContext();
 
 	const selected = createMemo(() =>
-		annotations.find((a) => a.id === selectedAnnotationId()),
+		activeTool() === "draw" || activeTool() === "erase"
+			? undefined
+			: annotations.find((a) => a.id === selectedAnnotationId()),
 	);
 
 	const update = <K extends keyof Annotation>(

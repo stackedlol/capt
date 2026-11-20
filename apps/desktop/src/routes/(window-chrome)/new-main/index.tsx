@@ -48,7 +48,6 @@ import {
 	createCameraMutation,
 	createCleanCaptureQuery,
 	createCurrentRecordingQuery,
-	createMicrophoneMutation,
 	getEditorRecordingTarget,
 	getPermissions,
 	listDisplaysWithThumbnails,
@@ -144,14 +143,8 @@ type CameraDeviceSettings = {
 	frameRate?: number;
 };
 
-type MicrophoneDeviceSettings = {
-	sampleRate?: number;
-	channels?: number;
-};
-
 type RecordingDeviceSettingsStore = {
 	cameraDeviceSettings?: Record<string, CameraDeviceSettings>;
-	microphoneDeviceSettings?: Record<string, MicrophoneDeviceSettings>;
 };
 
 const listScreenshotsQuery = queryOptions<ScreenshotWithPath[]>({
@@ -246,26 +239,10 @@ const formatCameraSetting = (format: CameraDeviceSettings) => {
 	return `${size} @ ${rate}`;
 };
 
-const formatMicrophoneSetting = (setting: MicrophoneDeviceSettings) => {
-	const rate = setting.sampleRate ? `${setting.sampleRate / 1000}kHz` : "Auto";
-	const channels =
-		setting.channels === 1
-			? "Mono"
-			: setting.channels === 2
-				? "Stereo"
-				: setting.channels
-					? `${setting.channels}ch`
-					: "Auto";
-	return `${rate} ${channels}`;
-};
-
 const isHighCameraSetting = (setting: CameraDeviceSettings) =>
 	(setting.width ?? 0) >= 3840 ||
 	(setting.height ?? 0) >= 2160 ||
 	(setting.frameRate ?? 0) > 30;
-
-const isHighMicrophoneSetting = (setting: MicrophoneDeviceSettings) =>
-	(setting.sampleRate ?? 0) > 48_000 || (setting.channels ?? 0) > 2;
 
 const createWindowSignature = (
 	list?: readonly WindowListItem[],
@@ -346,20 +323,6 @@ type TargetMenuPanelProps =
 			) => void;
 			compatibilityStudioMode: boolean;
 			initialSettingsTarget?: CameraWithDetails | null;
-	  }
-	| {
-			variant: "microphone";
-			targets?: MicrophoneWithDetails[];
-			selectedTarget: MicrophoneWithDetails | null;
-			onSelect: (target: MicrophoneWithDetails | null) => void;
-			permissions?: OSPermissionsCheck;
-			deviceSettings?: RecordingDeviceSettingsStore;
-			onMicrophoneSettingsChange: (
-				key: string,
-				settings: MicrophoneDeviceSettings,
-			) => void;
-			compatibilityStudioMode: boolean;
-			initialSettingsTarget?: MicrophoneWithDetails | null;
 	  };
 
 type SharedTargetMenuProps = {
@@ -369,33 +332,18 @@ type SharedTargetMenuProps = {
 	onBack: () => void;
 };
 
-type DeviceListPanelProps =
-	| {
-			variant: "camera";
-			targets: CameraWithDetails[];
-			selectedTarget: CameraWithDetails | null;
-			onSelect: (target: CameraWithDetails | null) => void;
-			onSettingsRequested: (target: CameraWithDetails) => void;
-			isLoading?: boolean;
-			errorMessage?: string;
-			disabled?: boolean;
-			emptyMessage?: string;
-			permissions?: OSPermissionsCheck;
-			deviceSettings?: RecordingDeviceSettingsStore;
-	  }
-	| {
-			variant: "microphone";
-			targets: MicrophoneWithDetails[];
-			selectedTarget: MicrophoneWithDetails | null;
-			onSelect: (target: MicrophoneWithDetails | null) => void;
-			onSettingsRequested: (target: MicrophoneWithDetails) => void;
-			isLoading?: boolean;
-			errorMessage?: string;
-			disabled?: boolean;
-			emptyMessage?: string;
-			permissions?: OSPermissionsCheck;
-			deviceSettings?: RecordingDeviceSettingsStore;
-	  };
+type DeviceListPanelProps = {
+	targets: CameraWithDetails[];
+	selectedTarget: CameraWithDetails | null;
+	onSelect: (target: CameraWithDetails | null) => void;
+	onSettingsRequested: (target: CameraWithDetails) => void;
+	isLoading?: boolean;
+	errorMessage?: string;
+	disabled?: boolean;
+	emptyMessage?: string;
+	permissions?: OSPermissionsCheck;
+	deviceSettings?: RecordingDeviceSettingsStore;
+};
 
 function CameraListItem(props: {
 	camera: CameraWithDetails;
@@ -445,101 +393,6 @@ function CameraListItem(props: {
 						<span
 							class={cx(
 								"text-[11px] pl-7 truncate max-w-full",
-								props.isSelected ? "text-white/70" : "text-gray-10",
-							)}
-						>
-							{details()}
-						</span>
-					)}
-				</Show>
-			</button>
-			<button
-				type="button"
-				disabled={props.disabled}
-				title="Device settings"
-				aria-label="Device settings"
-				onPointerDown={(event) => event.stopPropagation()}
-				onClick={(event) => {
-					event.preventDefault();
-					event.stopPropagation();
-					props.onSettings();
-				}}
-				class={cx(
-					"relative w-10 shrink-0 flex items-center justify-center outline-none transition-colors before:absolute before:inset-y-1.5 before:left-0 before:w-px",
-					props.isSelected
-						? "text-white/80 hover:text-white hover:bg-white/10 before:bg-white/20"
-						: "text-gray-10 hover:text-gray-12 hover:bg-gray-5 before:bg-gray-6",
-				)}
-			>
-				<IconLucideSettings class="size-4" />
-			</button>
-		</div>
-	);
-}
-
-function MicrophoneListItem(props: {
-	mic: MicrophoneWithDetails;
-	isSelected: boolean;
-	isFocused: boolean;
-	disabled?: boolean;
-	onSelect: () => void;
-	onSettings: () => void;
-	ref?: (el: HTMLButtonElement) => void;
-	audioLevel?: number;
-	settingsLabel?: string;
-}) {
-	const formatDetails = () => {
-		if (props.settingsLabel) return props.settingsLabel;
-		if (!props.mic.sampleRate) return null;
-		const channels =
-			props.mic.channels === 1
-				? "Mono"
-				: props.mic.channels === 2
-					? "Stereo"
-					: `${props.mic.channels}ch`;
-		return `${props.mic.sampleRate / 1000}kHz ${channels}`;
-	};
-
-	return (
-		<div
-			class={cx(
-				"relative overflow-hidden flex items-stretch rounded-lg text-sm outline-hidden",
-				props.isSelected
-					? "bg-blue-500 text-white"
-					: props.isFocused
-						? "bg-gray-5 text-gray-12"
-						: "hover:bg-gray-4 text-gray-12",
-				props.disabled && "opacity-50 cursor-not-allowed",
-			)}
-		>
-			<Show when={props.isSelected && props.audioLevel !== undefined}>
-				<div
-					class="absolute inset-y-0 left-0 transition-[right] duration-100 rounded-lg"
-					style={{
-						right: `${(props.audioLevel ?? 1) * 100}%`,
-						"background-color": "rgba(255, 255, 255, 0.25)",
-					}}
-				/>
-			</Show>
-			<button
-				ref={props.ref}
-				type="button"
-				disabled={props.disabled}
-				onClick={props.onSelect}
-				class="relative flex flex-col gap-0.5 px-3 py-2.5 min-w-0 flex-1 text-left outline-none"
-			>
-				<div class="relative flex items-center gap-3 w-full">
-					<IconCapMicrophone class="size-4 shrink-0" />
-					<span class="truncate flex-1">{props.mic.name}</span>
-					<Show when={props.isSelected}>
-						<IconLucideCheck class="size-4 shrink-0" />
-					</Show>
-				</div>
-				<Show when={formatDetails()}>
-					{(details) => (
-						<span
-							class={cx(
-								"relative text-[11px] pl-7 truncate max-w-full",
 								props.isSelected ? "text-white/70" : "text-gray-10",
 							)}
 						>
@@ -702,160 +555,21 @@ function CameraSettingsPanel(props: {
 	);
 }
 
-function MicrophoneSettingsPanel(props: {
-	mic: MicrophoneWithDetails;
-	value?: MicrophoneDeviceSettings;
-	onChange: (settings: MicrophoneDeviceSettings) => void;
-	compatibilityStudioMode: boolean;
-}) {
-	const formats = createMemo(() => {
-		const formats =
-			props.mic.formats && props.mic.formats.length > 0
-				? props.mic.formats
-				: props.mic.sampleRate && props.mic.channels
-					? [{ sampleRate: props.mic.sampleRate, channels: props.mic.channels }]
-					: [];
-		const seen = new Set<string>();
-		return formats
-			.filter((format) => {
-				const key = `${format.sampleRate}:${format.channels}`;
-				if (seen.has(key)) return false;
-				seen.add(key);
-				return true;
-			})
-			.sort((a, b) => b.sampleRate - a.sampleRate || b.channels - a.channels);
-	});
-
-	const defaultSetting = createMemo<MicrophoneDeviceSettings | undefined>(
-		() => {
-			if (props.mic.sampleRate && props.mic.channels) {
-				return {
-					sampleRate: props.mic.sampleRate,
-					channels: props.mic.channels,
-				};
-			}
-			const first = formats()[0];
-			if (!first) return undefined;
-			return { sampleRate: first.sampleRate, channels: first.channels };
-		},
-	);
-
-	const isDefaultSelected = () => {
-		const value = props.value;
-		return (
-			!value || (value.sampleRate === undefined && value.channels === undefined)
-		);
-	};
-
-	const isSelected = (format: MicrophoneDeviceSettings) =>
-		props.value?.sampleRate === format.sampleRate &&
-		props.value?.channels === format.channels;
-
-	return (
-		<div class="flex flex-col gap-1">
-			<button
-				type="button"
-				onClick={() => props.onChange({})}
-				class={cx(
-					"flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm outline-none transition-colors",
-					isDefaultSelected()
-						? "bg-blue-500 text-white"
-						: "text-gray-12 hover:bg-gray-4",
-				)}
-			>
-				<div class="flex-1 min-w-0">
-					<div class="truncate">Default</div>
-					<Show when={defaultSetting()}>
-						{(setting) => (
-							<div
-								class={cx(
-									"text-[11px] truncate",
-									isDefaultSelected() ? "text-white/70" : "text-gray-10",
-								)}
-							>
-								{formatMicrophoneSetting(setting())}
-							</div>
-						)}
-					</Show>
-				</div>
-				<Show when={isDefaultSelected()}>
-					<IconLucideCheck class="size-4 shrink-0" />
-				</Show>
-			</button>
-			<Show when={formats().length > 0}>
-				<For each={formats()}>
-					{(format) => {
-						const setting = () => ({
-							sampleRate: format.sampleRate,
-							channels: format.channels,
-						});
-						const high = () => isHighMicrophoneSetting(setting());
-						return (
-							<button
-								type="button"
-								onClick={() => props.onChange(setting())}
-								class={cx(
-									"flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm outline-none transition-colors",
-									isSelected(setting())
-										? "bg-blue-500 text-white"
-										: "text-gray-12 hover:bg-gray-4",
-								)}
-							>
-								<div class="flex-1 min-w-0">
-									<div class="truncate">
-										{formatMicrophoneSetting(setting())}
-									</div>
-									<Show when={props.compatibilityStudioMode && high()}>
-										<div
-											class={cx(
-												"text-[11px]",
-												isSelected(setting())
-													? "text-white/70"
-													: "text-amber-11",
-											)}
-										>
-											Compatibility mode may reduce this setting.
-										</div>
-									</Show>
-								</div>
-								<Show when={isSelected(setting())}>
-									<IconLucideCheck class="size-4 shrink-0" />
-								</Show>
-							</button>
-						);
-					}}
-				</For>
-			</Show>
-		</div>
-	);
-}
-
 function DeviceListPanel(props: DeviceListPanelProps) {
 	const requestPermission = useRequestPermission();
 	const [focusedIndex, setFocusedIndex] = createSignal(-1);
 	const itemRefs: HTMLButtonElement[] = [];
 	let containerRef: HTMLDivElement | undefined;
 
-	// The camera list has no "No Camera" row (the On/Off pill turns the camera
-	// off), so device rows start at index 0 there and at 1 for microphones.
-	const noneOffset = () => (props.variant === "camera" ? 0 : 1);
-
-	const totalItems = () => props.targets.length + noneOffset();
+	const totalItems = () => props.targets.length;
 
 	const getInitialFocusIndex = () => {
-		if (props.selectedTarget === null) return 0;
-		if (props.variant === "camera") {
-			const target = props.selectedTarget as CameraWithDetails;
-			const idx = (props.targets as CameraWithDetails[]).findIndex(
-				(c) => c.device_id === target.device_id,
-			);
-			return idx >= 0 ? idx + noneOffset() : 0;
-		}
-		const target = props.selectedTarget as MicrophoneWithDetails;
-		const idx = (props.targets as MicrophoneWithDetails[]).findIndex(
-			(m) => m.name === target.name,
+		const target = props.selectedTarget;
+		if (target === null) return 0;
+		const idx = props.targets.findIndex(
+			(c) => c.device_id === target.device_id,
 		);
-		return idx >= 0 ? idx + noneOffset() : 0;
+		return idx >= 0 ? idx : 0;
 	};
 
 	onMount(() => {
@@ -872,38 +586,18 @@ function DeviceListPanel(props: DeviceListPanelProps) {
 
 	const permissionGranted = () => {
 		if (props.permissions === undefined) return true;
-		if (props.variant === "camera") {
-			return (
-				props.permissions?.camera === "granted" ||
-				props.permissions?.camera === "notNeeded"
-			);
-		}
 		return (
-			props.permissions?.microphone === "granted" ||
-			props.permissions?.microphone === "notNeeded"
+			props.permissions?.camera === "granted" ||
+			props.permissions?.camera === "notNeeded"
 		);
 	};
 
-	const handleSelect = (
-		item: CameraWithDetails | MicrophoneWithDetails | null,
-	) => {
+	const handleSelect = (item: CameraWithDetails | null) => {
 		if (!permissionGranted()) {
-			if (props.variant === "camera") {
-				requestPermission("camera", props.permissions?.camera);
-			} else {
-				requestPermission("microphone", props.permissions?.microphone);
-			}
+			requestPermission("camera", props.permissions?.camera);
 			return;
 		}
-		if (props.variant === "camera") {
-			(props.onSelect as (target: CameraWithDetails | null) => void)(
-				item as CameraWithDetails | null,
-			);
-		} else {
-			(props.onSelect as (target: MicrophoneWithDetails | null) => void)(
-				item as MicrophoneWithDetails | null,
-			);
-		}
+		props.onSelect(item);
 	};
 
 	const handleKeyDown = (e: KeyboardEvent) => {
@@ -924,11 +618,8 @@ function DeviceListPanel(props: DeviceListPanelProps) {
 			case "Enter": {
 				e.preventDefault();
 				const idx = focusedIndex();
-				const targetIdx = idx - noneOffset();
-				if (targetIdx === -1) {
-					handleSelect(null);
-				} else if (targetIdx >= 0 && targetIdx < props.targets.length) {
-					handleSelect(props.targets[targetIdx]);
+				if (idx >= 0 && idx < props.targets.length) {
+					handleSelect(props.targets[idx]);
 				}
 				break;
 			}
@@ -945,31 +636,16 @@ function DeviceListPanel(props: DeviceListPanelProps) {
 		}
 	};
 
-	const isNoneSelected = () => props.selectedTarget === null;
-
 	const isCameraSelected = (camera: CameraWithDetails) => {
-		if (props.variant !== "camera") return false;
-		const target = props.selectedTarget as CameraWithDetails | null;
+		const target = props.selectedTarget;
 		return target !== null && camera.device_id === target.device_id;
 	};
 
-	const isMicSelected = (mic: MicrophoneWithDetails) => {
-		if (props.variant !== "microphone") return false;
-		const target = props.selectedTarget as MicrophoneWithDetails | null;
-		return target !== null && mic.name === target.name;
-	};
-
 	const cameraSettingFor = (camera: CameraWithDetails) => {
-		if (props.variant !== "camera") return undefined;
 		const settings = props.deviceSettings?.cameraDeviceSettings;
 		return cameraSettingsKeys(camera)
 			.map((key) => settings?.[key])
 			.find((setting) => setting);
-	};
-
-	const microphoneSettingFor = (mic: MicrophoneWithDetails) => {
-		if (props.variant !== "microphone") return undefined;
-		return props.deviceSettings?.microphoneDeviceSettings?.[mic.name];
 	};
 
 	return (
@@ -988,89 +664,32 @@ function DeviceListPanel(props: DeviceListPanelProps) {
 				<div class="py-6 text-sm text-center text-gray-11">Loading...</div>
 			</Show>
 			<Show when={!props.isLoading && !props.errorMessage}>
-				<Show when={props.variant === "microphone"}>
-					<button
-						ref={(el) => {
-							itemRefs[0] = el;
-						}}
-						type="button"
-						disabled={props.disabled}
-						onClick={() => handleSelect(null)}
-						class={cx(
-							"flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left outline-hidden transition-colors",
-							isNoneSelected()
-								? "bg-blue-500 text-white"
-								: focusedIndex() === 0
-									? "bg-gray-5 text-gray-12"
-									: "hover:bg-gray-4 text-gray-12",
-							props.disabled && "opacity-50 cursor-not-allowed",
-						)}
-					>
-						<IconLucideCircleOff class="size-4 shrink-0" />
-						<span class="truncate flex-1">No Microphone</span>
-						<Show when={isNoneSelected()}>
-							<IconLucideCheck class="size-4 shrink-0" />
-						</Show>
-					</button>
-				</Show>
-
 				<Show when={props.targets.length === 0}>
 					<div class="py-4 text-sm text-center text-gray-11">
 						{props.emptyMessage}
 					</div>
 				</Show>
 
-				<Show when={props.variant === "camera"}>
-					<For each={props.targets as CameraWithDetails[]}>
-						{(camera, index) => (
-							<CameraListItem
-								ref={(el) => {
-									itemRefs[index()] = el;
-								}}
-								camera={camera}
-								isSelected={isCameraSelected(camera)}
-								isFocused={focusedIndex() === index()}
-								disabled={props.disabled}
-								onSelect={() => handleSelect(camera)}
-								onSettings={() => {
-									if (props.variant !== "camera") return;
-									props.onSettingsRequested(camera);
-								}}
-								settingsLabel={
-									cameraSettingFor(camera)
-										? formatCameraSetting(cameraSettingFor(camera) ?? {})
-										: undefined
-								}
-							/>
-						)}
-					</For>
-				</Show>
-
-				<Show when={props.variant === "microphone"}>
-					<For each={props.targets as MicrophoneWithDetails[]}>
-						{(mic, index) => (
-							<MicrophoneListItem
-								ref={(el) => {
-									itemRefs[index() + 1] = el;
-								}}
-								mic={mic}
-								isSelected={isMicSelected(mic)}
-								isFocused={focusedIndex() === index() + 1}
-								disabled={props.disabled}
-								onSelect={() => handleSelect(mic)}
-								onSettings={() => {
-									if (props.variant !== "microphone") return;
-									props.onSettingsRequested(mic);
-								}}
-								settingsLabel={
-									microphoneSettingFor(mic)
-										? formatMicrophoneSetting(microphoneSettingFor(mic) ?? {})
-										: undefined
-								}
-							/>
-						)}
-					</For>
-				</Show>
+				<For each={props.targets}>
+					{(camera, index) => (
+						<CameraListItem
+							ref={(el) => {
+								itemRefs[index()] = el;
+							}}
+							camera={camera}
+							isSelected={isCameraSelected(camera)}
+							isFocused={focusedIndex() === index()}
+							disabled={props.disabled}
+							onSelect={() => handleSelect(camera)}
+							onSettings={() => props.onSettingsRequested(camera)}
+							settingsLabel={
+								cameraSettingFor(camera)
+									? formatCameraSetting(cameraSettingFor(camera) ?? {})
+									: undefined
+							}
+						/>
+					)}
+				</For>
 			</Show>
 		</div>
 	);
@@ -1080,27 +699,18 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 	const [search, setSearch] = createSignal("");
 	const trimmedSearch = createMemo(() => search().trim());
 	const normalizedQuery = createMemo(() => trimmedSearch().toLowerCase());
-	const [settingsTarget, setSettingsTarget] = createSignal<
-		CameraWithDetails | MicrophoneWithDetails | null
-	>(null);
+	const [settingsTarget, setSettingsTarget] =
+		createSignal<CameraWithDetails | null>(null);
 	const [direction, setDirection] = createSignal<"forward" | "backward">(
 		"forward",
 	);
 	let scrollContainerRef: HTMLDivElement | undefined;
 
-	const isDeviceVariant = () =>
-		props.variant === "camera" || props.variant === "microphone";
-	const inSettingsMode = () => isDeviceVariant() && settingsTarget() !== null;
+	const inSettingsMode = () =>
+		props.variant === "camera" && settingsTarget() !== null;
 
-	const currentInitialSettingsTarget = ():
-		| CameraWithDetails
-		| MicrophoneWithDetails
-		| null
-		| undefined => {
-		if (props.variant === "camera") return props.initialSettingsTarget;
-		if (props.variant === "microphone") return props.initialSettingsTarget;
-		return undefined;
-	};
+	const currentInitialSettingsTarget = () =>
+		props.variant === "camera" ? props.initialSettingsTarget : undefined;
 
 	onMount(() => {
 		const initial = currentInitialSettingsTarget();
@@ -1120,9 +730,7 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 		),
 	);
 
-	const handleSettingsTargetChange = (
-		target: CameraWithDetails | MicrophoneWithDetails | null,
-	) => {
+	const handleSettingsTargetChange = (target: CameraWithDetails | null) => {
 		setDirection(target === null ? "backward" : "forward");
 		setSettingsTarget(target);
 	};
@@ -1143,19 +751,9 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 			.find((setting) => setting);
 	};
 
-	const microphoneSettingFor = (mic: MicrophoneWithDetails) => {
-		if (props.variant !== "microphone") return undefined;
-		return props.deviceSettings?.microphoneDeviceSettings?.[mic.name];
-	};
+	const settingsSubtitle = () => "Camera settings";
 
-	const settingsSubtitle = () =>
-		props.variant === "camera" ? "Camera settings" : "Microphone settings";
-
-	const settingsTitle = () => {
-		const target = settingsTarget();
-		if (!target) return "";
-		return "device_id" in target ? target.display_name : target.name;
-	};
+	const settingsTitle = () => settingsTarget()?.display_name ?? "";
 	const placeholder =
 		props.variant === "display"
 			? "Search displays"
@@ -1277,27 +875,6 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 		return targets.filter((target) => matchesQuery(target.display_name));
 	}, []);
 
-	const filteredMicrophoneTargets = createMemo<MicrophoneWithDetails[]>(
-		(prev) => {
-			if (props.variant !== "microphone") return [];
-			const query = normalizedQuery();
-			const targets = (props.targets ?? []) as MicrophoneWithDetails[];
-			if (!query) {
-				if (
-					prev &&
-					prev.length === targets.length &&
-					prev.every((p, i) => p.name === targets[i]?.name)
-				) {
-					return prev;
-				}
-				return [...targets];
-			}
-
-			return targets.filter((mic) => mic.name.toLowerCase().includes(query));
-		},
-		[],
-	);
-
 	let savedScrollTop = 0;
 	let restoringScroll = false;
 
@@ -1367,7 +944,6 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 					when={inSettingsMode()}
 					fallback={
 						<DeviceListPanel
-							variant="camera"
 							targets={filteredCameraTargets()}
 							selectedTarget={cameraProps.selectedTarget}
 							isLoading={cameraProps.isLoading}
@@ -1394,64 +970,6 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 									cameraProps.onCameraSettingsChange(target, settings)
 								}
 								compatibilityStudioMode={cameraProps.compatibilityStudioMode}
-							/>
-						)}
-					</Show>
-				</Show>
-			</Transition>
-		);
-	};
-
-	const renderMicrophoneBody = () => {
-		if (props.variant !== "microphone") return null;
-		const micProps = props;
-		return (
-			<Transition
-				mode="outin"
-				enterActiveClass="transition-all duration-200 ease-out"
-				enterClass={
-					direction() === "forward"
-						? "opacity-0 translate-x-2"
-						: "opacity-0 -translate-x-2"
-				}
-				enterToClass="opacity-100 translate-x-0"
-				exitActiveClass="transition-all duration-150 ease-in"
-				exitClass="opacity-100 translate-x-0"
-				exitToClass={
-					direction() === "forward"
-						? "opacity-0 -translate-x-2"
-						: "opacity-0 translate-x-2"
-				}
-			>
-				<Show
-					when={inSettingsMode()}
-					fallback={
-						<DeviceListPanel
-							variant="microphone"
-							targets={filteredMicrophoneTargets()}
-							selectedTarget={micProps.selectedTarget}
-							isLoading={micProps.isLoading}
-							errorMessage={micProps.errorMessage}
-							onSelect={micProps.onSelect}
-							onSettingsRequested={(mic) => handleSettingsTargetChange(mic)}
-							disabled={micProps.disabled}
-							emptyMessage={
-								trimmedSearch() ? noResultsMessage : "No microphones found"
-							}
-							permissions={micProps.permissions}
-							deviceSettings={micProps.deviceSettings}
-						/>
-					}
-				>
-					<Show when={settingsTarget() as MicrophoneWithDetails | null} keyed>
-						{(target) => (
-							<MicrophoneSettingsPanel
-								mic={target}
-								value={microphoneSettingFor(target)}
-								onChange={(settings) =>
-									micProps.onMicrophoneSettingsChange(target.name, settings)
-								}
-								compatibilityStudioMode={micProps.compatibilityStudioMode}
 							/>
 						)}
 					</Show>
@@ -1587,8 +1105,6 @@ function TargetMenuPanel(props: TargetMenuPanelProps & SharedTargetMenuProps) {
 						/>
 					) : props.variant === "camera" ? (
 						renderCameraBody()
-					) : props.variant === "microphone" ? (
-						renderMicrophoneBody()
 					) : (
 						<TargetMenuGrid
 							variant="screenshot"
@@ -1800,19 +1316,6 @@ function Page() {
 		});
 	};
 
-	const setMicrophoneDeviceSettings = async (
-		key: string,
-		settings: MicrophoneDeviceSettings,
-	) => {
-		const current = (await recordingDeviceSettingsStore.get()) ?? {};
-		await recordingDeviceSettingsStore.set({
-			microphoneDeviceSettings: {
-				...(current.microphoneDeviceSettings ?? {}),
-				[key]: settings,
-			},
-		});
-	};
-
 	const [hasHiddenMainWindowForPicker, setHasHiddenMainWindowForPicker] =
 		createSignal(false);
 	const [canRevealMainWindow, setCanRevealMainWindow] = createSignal(false);
@@ -1870,14 +1373,9 @@ function Page() {
 	const [screenshotsMenuOpen, setScreenshotsMenuOpen] = createSignal(false);
 	const [modeInfoMenuOpen, setModeInfoMenuOpen] = createSignal(false);
 	const [cameraMenuOpen, setCameraMenuOpen] = createSignal(false);
-	const [microphoneMenuOpen, setMicrophoneMenuOpen] = createSignal(false);
 	const [cameraInitialSettings, setCameraInitialSettings] =
 		createSignal<CameraWithDetails | null>(null);
-	const [microphoneInitialSettings, setMicrophoneInitialSettings] =
-		createSignal<MicrophoneWithDetails | null>(null);
 	const [openCameraSettingsWhenReady, setOpenCameraSettingsWhenReady] =
-		createSignal(false);
-	const [openMicrophoneSettingsWhenReady, setOpenMicrophoneSettingsWhenReady] =
 		createSignal(false);
 	const activeMenu = createMemo<
 		| "display"
@@ -1886,7 +1384,6 @@ function Page() {
 		| "screenshot"
 		| "modeInfo"
 		| "camera"
-		| "microphone"
 		| null
 	>(() => {
 		if (displayMenuOpen()) return "display";
@@ -1895,7 +1392,6 @@ function Page() {
 		if (screenshotsMenuOpen()) return "screenshot";
 		if (modeInfoMenuOpen()) return "modeInfo";
 		if (cameraMenuOpen()) return "camera";
-		if (microphoneMenuOpen()) return "microphone";
 		return null;
 	});
 	const [enableDeviceQueries, setEnableDeviceQueries] = createSignal(false);
@@ -1908,7 +1404,7 @@ function Page() {
 	});
 
 	createEffect(() => {
-		if (cameraMenuOpen() || microphoneMenuOpen()) {
+		if (cameraMenuOpen()) {
 			setEnableDeviceQueries(true);
 		}
 	});
@@ -2134,11 +1630,8 @@ function Page() {
 		setScreenshotsMenuOpen(false);
 		setModeInfoMenuOpen(false);
 		setCameraMenuOpen(false);
-		setMicrophoneMenuOpen(false);
 		setCameraInitialSettings(null);
-		setMicrophoneInitialSettings(null);
 		setOpenCameraSettingsWhenReady(false);
-		setOpenMicrophoneSettingsWhenReady(false);
 	};
 
 	createEffect(() => {
@@ -2146,7 +1639,6 @@ function Page() {
 		closeAllMenuPanels();
 	});
 
-	const setMicInput = createMicrophoneMutation();
 	const setCamera = createCameraMutation();
 	let cameraRestoreDisposed = false;
 	onCleanup(() => {
@@ -2327,16 +1819,6 @@ function Page() {
 		if (!camera) return;
 		setCameraInitialSettings(camera);
 		setOpenCameraSettingsWhenReady(false);
-	});
-
-	createEffect(() => {
-		if (!microphoneMenuOpen() || !openMicrophoneSettingsWhenReady()) return;
-		const mic = rawOptions.micName
-			? findMicrophone(devices.microphones, rawOptions.micName)
-			: undefined;
-		if (!mic) return;
-		setMicrophoneInitialSettings(mic);
-		setOpenMicrophoneSettingsWhenReady(false);
 	});
 
 	const options = {
@@ -2882,30 +2364,6 @@ function Page() {
 								}}
 								compatibilityStudioMode={compatibilityStudioMode()}
 								initialSettingsTarget={cameraInitialSettings()}
-							/>
-						) : variant === "microphone" ? (
-							<TargetMenuPanel
-								variant="microphone"
-								targets={devices.microphones}
-								selectedTarget={options.micName() ?? null}
-								isLoading={devices.isPending}
-								onSelect={(v) => {
-									setMicInput.mutate(v?.name ?? null);
-									setMicrophoneMenuOpen(false);
-									setMicrophoneInitialSettings(null);
-								}}
-								disabled={isRecording()}
-								onBack={() => {
-									setMicrophoneMenuOpen(false);
-									setMicrophoneInitialSettings(null);
-								}}
-								permissions={currentPermissions()}
-								deviceSettings={deviceSettings() ?? undefined}
-								onMicrophoneSettingsChange={(key, settings) => {
-									void setMicrophoneDeviceSettings(key, settings);
-								}}
-								compatibilityStudioMode={compatibilityStudioMode()}
-								initialSettingsTarget={microphoneInitialSettings()}
 							/>
 						) : (
 							<ModeInfoPanel

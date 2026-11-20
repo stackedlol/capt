@@ -1,17 +1,9 @@
 import { Popover } from "@kobalte/core/popover";
-import { RadioGroup as KRadioGroup } from "@kobalte/core/radio-group";
 import { Tabs as KTabs } from "@kobalte/core/tabs";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { appDataDir, resolveResource } from "@tauri-apps/api/path";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { appDataDir } from "@tauri-apps/api/path";
 import { BaseDirectory, writeFile } from "@tauri-apps/plugin-fs";
-import {
-	batch,
-	createMemo,
-	createResource,
-	createSignal,
-	For,
-	Show,
-} from "solid-js";
+import { batch, createResource, createSignal, For, Show } from "solid-js";
 import {
 	UnsplashButton,
 	UnsplashCredit,
@@ -36,32 +28,22 @@ import { useScreenshotEditorContext } from "../context";
 import { EditorButton, Field, Slider } from "../ui";
 
 // Constants
-const DEFAULT_BACKGROUND_SHADOW = 73.6;
+const DEFAULT_BACKGROUND_SHADOW = 0;
 
-const prewarmedBackgrounds = new Set<string>();
-
-function prewarmBackground(path: string | null | undefined) {
-	if (!path || prewarmedBackgrounds.has(path)) return;
-	prewarmedBackgrounds.add(path);
-	void invoke("prewarm_screenshot_background", { path }).catch(() => {
-		prewarmedBackgrounds.delete(path);
-	});
-}
+type BackgroundSourceTab = Exclude<BackgroundSource["type"], "wallpaper">;
 
 const BACKGROUND_SOURCES = {
-	wallpaper: "Wallpaper",
 	image: "Image",
 	color: "Color",
 	gradient: "Gradient",
 	animatedGradient: "Animated",
-} satisfies Record<BackgroundSource["type"], string>;
+} satisfies Record<BackgroundSourceTab, string>;
 
 const BACKGROUND_SOURCES_LIST = [
-	"wallpaper",
 	"image",
 	"color",
 	"gradient",
-] satisfies Array<BackgroundSource["type"]>;
+] satisfies Array<BackgroundSourceTab>;
 
 // Copied gradients
 const BACKGROUND_GRADIENTS = [
@@ -85,116 +67,17 @@ const BACKGROUND_GRADIENTS = [
 	{ from: [255, 0, 255], to: [0, 255, 0] },
 ] satisfies Array<{ from: RGBColor; to: RGBColor }>;
 
-const WALLPAPER_NAMES = [
-	"macOS/tahoe-dusk-min",
-	"macOS/tahoe-dawn-min",
-	"macOS/tahoe-day-min",
-	"macOS/tahoe-night-min",
-	"macOS/tahoe-dark",
-	"macOS/tahoe-light",
-	"macOS/sequoia-dark",
-	"macOS/sequoia-light",
-	"macOS/sonoma-clouds",
-	"macOS/sonoma-dark",
-	"macOS/sonoma-evening",
-	"macOS/sonoma-fromabove",
-	"macOS/sonoma-horizon",
-	"macOS/sonoma-light",
-	"macOS/sonoma-river",
-	"macOS/ventura-dark",
-	"macOS/ventura-semi-dark",
-	"macOS/ventura",
-	"blue/1",
-	"blue/2",
-	"blue/3",
-	"blue/4",
-	"blue/5",
-	"blue/6",
-	"purple/1",
-	"purple/2",
-	"purple/3",
-	"purple/4",
-	"purple/5",
-	"purple/6",
-	"cities/liverpool",
-	"cities/santorini",
-	"cities/miami",
-	"cities/monaco",
-	"cities/london",
-	"cities/rome",
-	"cities/sf",
-	"cities/nyc",
-	"dark/1",
-	"dark/2",
-	"dark/3",
-	"dark/4",
-	"dark/5",
-	"dark/6",
-	"orange/1",
-	"orange/2",
-	"orange/3",
-	"orange/4",
-	"orange/5",
-	"orange/6",
-	"orange/7",
-	"orange/8",
-	"orange/9",
-	"orange/10",
-] as const;
-
-type WallpaperName = (typeof WALLPAPER_NAMES)[number];
-
-const BACKGROUND_THEMES = {
-	macOS: "macOS",
-	dark: "Dark",
-	blue: "Blue",
-	cities: "Cities",
-	purple: "Purple",
-	orange: "Orange",
-};
-
 export function BackgroundSettingsPopover() {
 	const {
 		project,
 		setProject,
-		projectHistory,
 		activePopover,
 		setActivePopover,
+		configRevision,
+		setBackgroundLoad,
 	} = useScreenshotEditorContext();
 
 	let scrollRef!: HTMLDivElement;
-
-	// Background tabs
-	const [backgroundTab, setBackgroundTab] =
-		createSignal<keyof typeof BACKGROUND_THEMES>("macOS");
-
-	const [wallpapers] = createResource(async () => {
-		// Only load visible wallpapers initially
-		const visibleWallpaperPaths = WALLPAPER_NAMES.map(async (id) => {
-			try {
-				const path = await resolveResource(`assets/backgrounds/${id}.jpg`);
-				return { id, path };
-			} catch {
-				return { id, path: null };
-			}
-		});
-
-		// Load initial batch
-		const initialPaths = await Promise.all(visibleWallpaperPaths);
-
-		return initialPaths
-			.filter((p): p is { id: WallpaperName; path: string } => p.path !== null)
-			.map(({ id, path }) => ({
-				id,
-				url: convertFileSrc(path),
-				rawPath: path,
-			}));
-	});
-
-	const filteredWallpapers = createMemo(() => {
-		const currentTab = backgroundTab();
-		return wallpapers()?.filter((wp) => wp.id.startsWith(currentTab)) || [];
-	});
 
 	let fileInput!: HTMLInputElement;
 	const [unsplashOpen, setUnsplashOpen] = createSignal(false);
@@ -208,17 +91,6 @@ export function BackgroundSettingsPopover() {
 
 	const setProjectSource = (source: BackgroundSource) => {
 		setProject("background", "source", source);
-	};
-
-	const setWallpaperSource = (wallpaperPath: string) => {
-		const resumeHistory = projectHistory.pause();
-		batch(() => {
-			setProject("background", "source", {
-				type: "wallpaper",
-				path: wallpaperPath,
-			} as const);
-			resumeHistory();
-		});
 	};
 
 	const ensurePaddingForBackground = () => {
@@ -271,14 +143,15 @@ export function BackgroundSettingsPopover() {
 							name="Background Image"
 						>
 							<KTabs
-								value={project.background.source.type}
+								value={
+									project.background.source.type === "wallpaper"
+										? "image"
+										: project.background.source.type
+								}
 								onChange={(v) => {
-									const tab = v as BackgroundSource["type"];
+									const tab = v as BackgroundSourceTab;
 									let newSource: BackgroundSource;
 									switch (tab) {
-										case "wallpaper":
-											newSource = { type: "wallpaper", path: null };
-											break;
 										case "image":
 											newSource = { type: "image", path: null };
 											break;
@@ -305,11 +178,7 @@ export function BackgroundSettingsPopover() {
 									}
 
 									setProjectSource(newSource);
-									if (
-										tab === "wallpaper" ||
-										tab === "image" ||
-										tab === "gradient"
-									) {
+									if (tab === "image" || tab === "gradient") {
 										ensurePaddingForBackground();
 									}
 								}}
@@ -330,74 +199,6 @@ export function BackgroundSettingsPopover() {
 								</KTabs.List>
 
 								<div class="my-5 w-full border-t border-dashed border-gray-5" />
-
-								<KTabs.Content value="wallpaper">
-									<KTabs
-										class="overflow-hidden relative"
-										value={backgroundTab()}
-									>
-										<KTabs.List class="flex overflow-x-auto overscroll-contain relative z-10 flex-row gap-2 items-center mb-3 text-xs hide-scroll">
-											<For each={Object.entries(BACKGROUND_THEMES)}>
-												{([key, value]) => (
-													<KTabs.Trigger
-														onClick={() =>
-															setBackgroundTab(
-																key as keyof typeof BACKGROUND_THEMES,
-															)
-														}
-														value={key}
-														class="flex relative z-10 flex-1 justify-center items-center px-4 py-2 bg-transparent rounded-lg border transition-colors duration-200 text-gray-11 not-data-selected:hover:border-gray-7 data-selected:bg-gray-3 data-selected:border-gray-3 group data-selected:text-gray-12 disabled:opacity-50 focus:outline-hidden"
-													>
-														{value}
-													</KTabs.Trigger>
-												)}
-											</For>
-										</KTabs.List>
-									</KTabs>
-
-									<KRadioGroup
-										value={
-											project.background.source.type === "wallpaper"
-												? (wallpapers()?.find((w) =>
-														(
-															project.background.source as { path?: string }
-														).path?.includes(w.id),
-													)?.url ?? undefined)
-												: undefined
-										}
-										onChange={(photoUrl) => {
-											const wallpaper = wallpapers()?.find(
-												(w) => w.url === photoUrl,
-											);
-											if (wallpaper) {
-												setWallpaperSource(wallpaper.rawPath);
-												ensurePaddingForBackground();
-											}
-										}}
-										class="grid grid-cols-7 gap-2 h-auto"
-									>
-										<For each={filteredWallpapers().slice(0, 21)}>
-											{(photo) => (
-												<KRadioGroup.Item
-													value={photo.url}
-													class="relative aspect-square group"
-													onMouseEnter={() => prewarmBackground(photo.rawPath)}
-													onFocusIn={() => prewarmBackground(photo.rawPath)}
-												>
-													<KRadioGroup.ItemInput class="peer" />
-													<KRadioGroup.ItemControl class="overflow-hidden w-full h-full rounded-lg transition not-data-checked:ring-offset-1 not-data-checked:ring-offset-gray-200 not-data-checked:hover:ring-1 not-data-checked:hover:ring-gray-400 data-checked:ring-2 data-checked:ring-gray-500 data-checked:ring-offset-2 data-checked:ring-offset-gray-200">
-														<img
-															src={photo.url}
-															loading="eager"
-															class="object-cover w-full h-full"
-															alt="Wallpaper option"
-														/>
-													</KRadioGroup.ItemControl>
-												</KRadioGroup.Item>
-											)}
-										</For>
-									</KRadioGroup>
-								</KTabs.Content>
 
 								<KTabs.Content value="image">
 									<Show
@@ -456,9 +257,21 @@ export function BackgroundSettingsPopover() {
 									<UnsplashPicker
 										open={unsplashOpen()}
 										onOpenChange={setUnsplashOpen}
+										onPickStart={(photo) =>
+											setBackgroundLoad({
+												thumbUrl: photo.thumbUrl,
+												color: photo.color,
+												targetRevision: null,
+											})
+										}
+										onPickError={() => setBackgroundLoad(null)}
 										onPick={(pick) => {
+											const targetRevision = configRevision() + 1;
 											setProjectSource({ type: "image", path: pick.path });
 											ensurePaddingForBackground();
+											setBackgroundLoad((load) =>
+												load ? { ...load, targetRevision } : null,
+											);
 										}}
 									/>
 									<input

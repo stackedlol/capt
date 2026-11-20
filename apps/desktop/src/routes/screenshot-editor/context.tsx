@@ -96,7 +96,17 @@ function convertNv12ToRgba(
 
 export type ScreenshotProject = ProjectConfiguration;
 export type { Annotation, AnnotationType };
-export type ScreenshotEditorTool = AnnotationType | "select";
+export type ScreenshotEditorTool = AnnotationType | "select" | "erase";
+export type BackgroundLoad = {
+	thumbUrl: string;
+	color: string | null;
+	targetRevision: number | null;
+};
+export type DrawBrush = {
+	kind: "pen" | "marker";
+	color: string;
+	width: number;
+};
 
 export type CurrentDialog =
 	| { type: "createPreset" }
@@ -188,6 +198,11 @@ function createScreenshotEditorContext() {
 	const [activeTool, setActiveTool] =
 		createSignal<ScreenshotEditorTool>("select");
 
+	const [drawBrush, setDrawBrush] = makePersisted(
+		createSignal<DrawBrush>({ kind: "pen", color: "#F05656", width: 4 }),
+		{ name: "screenshotEditorDrawBrush" },
+	);
+
 	const [layersPanelOpen, setLayersPanelOpen] = makePersisted(
 		createSignal(false),
 		{ name: "screenshotEditorLayersPanelOpen" },
@@ -210,6 +225,8 @@ function createScreenshotEditorContext() {
 	const [previewMaskCanvas, setPreviewMaskCanvas] =
 		createSignal<HTMLCanvasElement | null>(null);
 	const [configRevision, setConfigRevision] = createSignal(0);
+	const [backgroundLoad, setBackgroundLoad] =
+		createSignal<BackgroundLoad | null>(null);
 	const [originalImageSize, setOriginalImageSize] = createSignal<{
 		width: number;
 		height: number;
@@ -227,7 +244,20 @@ function createScreenshotEditorContext() {
 		);
 
 		if (instance.config) {
-			setProject(reconcile(instance.config));
+			const source = instance.config.background.source;
+			setProject(
+				reconcile(
+					source.type === "wallpaper"
+						? {
+								...instance.config,
+								background: {
+									...instance.config.background,
+									source: { type: "image", path: source.path },
+								},
+							}
+						: instance.config,
+				),
+			);
 			if (instance.config.annotations) {
 				setAnnotations(reconcile(instance.config.annotations));
 			}
@@ -406,6 +436,14 @@ function createScreenshotEditorContext() {
 		if (wsRef) {
 			wsRef.close();
 			wsRef = null;
+		}
+	});
+
+	createEffect(() => {
+		const target = backgroundLoad()?.targetRevision;
+		const frame = latestFrame();
+		if (target != null && frame && frame.revision >= target) {
+			setBackgroundLoad(null);
 		}
 	});
 
@@ -674,6 +712,8 @@ function createScreenshotEditorContext() {
 		setSelectedAnnotationId,
 		activeTool,
 		setActiveTool,
+		drawBrush,
+		setDrawBrush,
 		layersPanelOpen,
 		setLayersPanelOpen,
 		focusAnnotationId,
@@ -689,6 +729,8 @@ function createScreenshotEditorContext() {
 		previewMaskCanvas,
 		setPreviewMaskCanvas,
 		configRevision,
+		backgroundLoad,
+		setBackgroundLoad,
 		originalImageSize,
 		isRenderReady,
 		isImageFileReady,

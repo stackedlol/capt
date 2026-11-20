@@ -106,15 +106,14 @@ impl MainWindowRecordingStartBehaviour {
 // NOTE: Do not add "Capt Target Select" here — on Windows, WDA_EXCLUDEFROMCAPTURE applied to that
 // hidden window causes it to reappear as a ghost overlay after recording ends.
 const DEFAULT_EXCLUDED_WINDOW_TITLES: &[&str] = &[
-    "Capt",
-    "Capt Settings",
-    "Capt Recording Controls",
-    "Capt Camera",
-    "Capt Window Capture Occluder",
-    "Capt Capture Area",
-    "Capt Mode Selection",
-    "Capt Recordings Overlay",
-    "Capt Teleprompter",
+    "Cap",
+    "Cap Settings",
+    "Cap Recording Controls",
+    "Cap Camera",
+    "Cap Window Capture Occluder",
+    "Cap Capture Area",
+    "Cap Recordings Overlay",
+    "Cap Teleprompter",
 ];
 
 pub fn default_excluded_windows() -> Vec<WindowExclusion> {

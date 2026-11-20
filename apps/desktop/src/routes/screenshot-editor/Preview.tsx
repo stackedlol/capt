@@ -11,6 +11,7 @@ import IconCapZoomIn from "~icons/cap/zoom-in";
 import IconCapZoomOut from "~icons/cap/zoom-out";
 import { EditorButton, Slider } from "../editor/ui";
 import { AnnotationLayer } from "./AnnotationLayer";
+import { BackgroundLoadOverlay } from "./BackgroundLoadOverlay";
 import { useScreenshotEditorContext } from "./context";
 import { getImageRect } from "./layout";
 import { OcrSelectionOverlay } from "./OcrSelectionOverlay";
@@ -767,6 +768,12 @@ export function Preview(props: { zoom: number; setZoom: (z: number) => void }) {
 												cursor: isDragging() ? "grabbing" : "grab",
 											}}
 											onMouseDown={handleMouseDown}
+										/>
+										<BackgroundLoadOverlay
+											bounds={bounds()}
+											imageRect={imageRect()}
+											cssWidth={scaledWidth()}
+											cssHeight={scaledHeight()}
 										/>
 										<OcrSelectionOverlay
 											bounds={bounds()}

@@ -421,12 +421,6 @@ function Inner(props: { initialStore: GeneralSettingsStore | null }) {
 					>
 						<SectionRows>
 							<ToggleSettingItem
-								label="Always show dock icon"
-								description="Keep capt in the dock even when no windows are open."
-								value={!settings.hideDockIcon}
-								onChange={(v) => handleChange("hideDockIcon", !v)}
-							/>
-							<ToggleSettingItem
 								label="System notifications"
 								description="Show notifications for clipboard copies, saved files, and more. You may need to allow capt in your system's notification settings."
 								value={!!settings.enableNotifications}

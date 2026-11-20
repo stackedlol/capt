@@ -13,9 +13,7 @@ export function CapErrorBoundary(props: ParentProps) {
 				const windowLabel = getCurrentWebviewWindow().label;
 				const showTitlebar =
 					ostype() === "windows" &&
-					(["main", "settings", "mode-select", "teleprompter"].includes(
-						windowLabel,
-					) ||
+					(["main", "settings", "teleprompter"].includes(windowLabel) ||
 						/^(editor|screenshot-editor)-\d+$/.test(windowLabel));
 				return (
 					<div class="w-full h-full flex flex-col bg-gray-2 max-h-screen overflow-hidden">

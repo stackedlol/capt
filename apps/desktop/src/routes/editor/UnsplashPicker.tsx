@@ -81,6 +81,8 @@ export function UnsplashPicker(props: {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onPick: (pick: UnsplashPick) => void;
+	onPickStart?: (photo: UnsplashPhoto) => void;
+	onPickError?: () => void;
 }) {
 	const [query, setQuery] = createSignal("");
 	const [submitted, setSubmitted] = createSignal("");
@@ -99,11 +101,16 @@ export function UnsplashPicker(props: {
 	const pick = async (photo: UnsplashPhoto) => {
 		if (picking()) return;
 		setPicking(photo.id);
+		if (props.onPickStart) {
+			props.onPickStart(photo);
+			props.onOpenChange(false);
+		}
 		try {
 			const result = await commands.unsplashPick(photo);
 			props.onPick(result);
 			props.onOpenChange(false);
 		} catch (error) {
+			props.onPickError?.();
 			toast.error(
 				typeof error === "string" ? error : "Could not use that photo",
 			);

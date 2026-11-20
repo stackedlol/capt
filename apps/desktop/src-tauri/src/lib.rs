@@ -98,9 +98,8 @@ use recording::{InProgressRecording, RecordingEvent, RecordingInputKind};
 use scap_targets::{Display, DisplayId, WindowId, bounds::LogicalBounds};
 use screenshot_editor::{
     PendingScreenshotEditorInstances, ScreenshotEditorInstances, WindowScreenshotEditorInstance,
-    create_screenshot_editor_instance, prewarm_screenshot_background, recognize_screenshot_text,
-    render_screenshot_for_export, render_screenshot_png, render_screenshot_project_for_export,
-    update_screenshot_config,
+    create_screenshot_editor_instance, recognize_screenshot_text, render_screenshot_for_export,
+    render_screenshot_png, render_screenshot_project_for_export, update_screenshot_config,
 };
 
 mod gpu_context;
@@ -6342,7 +6341,6 @@ fn specta_builder() -> tauri_specta::Builder {
             recording::restart_recording,
             recording::delete_recording,
             recording::take_screenshot,
-            recording::import_current_desktop_background,
             recording::get_default_project_config,
             recording::list_cameras,
             recording::get_camera_formats,
@@ -6414,7 +6412,6 @@ fn specta_builder() -> tauri_specta::Builder {
             get_devices_snapshot,
             create_screenshot_editor_instance,
             update_screenshot_config,
-            prewarm_screenshot_background,
             recognize_screenshot_text,
             get_recording_meta,
             save_file_dialog,
@@ -7176,12 +7173,6 @@ pub async fn run(recording_logging_handle: LoggingHandle, logs_dir: Option<PathB
                                 #[cfg(target_os = "macos")]
                                 return;
                             }
-                            CapWindowId::ModeSelect => {
-                                restore_main_and_target_select_windows(app);
-                                restore_camera_window(app);
-                                #[cfg(target_os = "macos")]
-                                return;
-                            }
                             CapWindowId::TargetSelectOverlay { display_id } => {
                                 if let Some(focus_manager) =
                                     app.try_state::<target_select_overlay::WindowFocusManager>()
@@ -7919,8 +7910,6 @@ async fn create_editor_instance_impl(
     let app = app.clone();
 
     wait_for_recording_ready(&app, &path).await?;
-
-    recording::spawn_heal_oversized_desktop_background_snapshots(path.clone());
 
     let shared_device =
         gpu_context::get_shared_gpu()

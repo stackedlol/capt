@@ -56,18 +56,8 @@
 		"dialog:default",
 		"store:default",
 		"process:default",
-		"oauth:allow-start",
-		"updater:default",
 		"notification:default",
 		"deep-link:default",
-		{
-			"identifier": "http:default",
-			"allow": [
-				{ "url": "http://*" },
-				{ "url": "https://*" },
-				{ "url": "http://localhost:*" }
-			]
-		},
 		"clipboard-manager:allow-write-text"
 	]
 }

@@ -1279,150 +1279,149 @@ export function ExportPage() {
 						createSignal(false);
 
 					return (
-						<div
-							class="flex absolute inset-0 z-50 flex-col gap-6 justify-center items-center p-6 backdrop-blur-md text-ed-text-1"
-							style={{
-								"background-color":
-									"color-mix(in srgb, var(--ed-window) 94%, transparent)",
-							}}
-						>
-							<Switch>
-								<Match
-									when={exportState.action === "copy" && exportState}
-									keyed
-								>
-									{(copyState) => (
-										<Switch>
-											<Match
-												when={
-													(copyState.type === "starting" ||
-														copyState.type === "rendering") &&
-													copyState
-												}
-												keyed
-											>
-												{(renderState) => (
-													<ActiveExport
-														heading={
-															renderState.type === "rendering"
-																? `Rendering ${exportMediumLabel()}`
-																: "Preparing export"
-														}
-														state={renderState}
-														onCancel={handleCancel}
-													/>
-												)}
-											</Match>
-											<Match when={copyState.type === "copying"}>
-												<ActiveExport heading="Copying to clipboard" />
-											</Match>
-											<Match when={copyState.type === "done"}>
-												<CompletedExport
-													title="Copied to clipboard"
-													subtitle={`Your ${exportMediumLabel()} is ready to paste`}
-												/>
-											</Match>
-										</Switch>
-									)}
-								</Match>
-
-								<Match
-									when={exportState.action === "save" && exportState}
-									keyed
-								>
-									{(saveState) => (
-										<Switch>
-											<Match
-												when={
-													(saveState.type === "starting" ||
-														saveState.type === "rendering") &&
-													saveState
-												}
-												keyed
-											>
-												{(renderState) => (
-													<ActiveExport
-														heading={
-															renderState.type === "rendering"
-																? `Rendering ${exportMediumLabel()}`
-																: "Preparing export"
-														}
-														state={renderState}
-														onCancel={handleCancel}
-													/>
-												)}
-											</Match>
-											<Match when={saveState.type === "copying"}>
-												<ActiveExport heading="Saving to file" />
-											</Match>
-											<Match when={saveState.type === "done"}>
-												<CompletedExport
-													title="Export complete"
-													subtitle={`Your ${exportMediumLabel()} is ready`}
-												/>
-											</Match>
-										</Switch>
-									)}
-								</Match>
-							</Switch>
-
-							<Show when={exportState.type === "done"}>
-								<div class="flex flex-col gap-3 items-center">
-									<Show when={exportState.action === "save"}>
-										<div class="flex gap-3">
-											<Button
-												variant="dark"
-												class="flex gap-2 items-center"
-												onClick={() => {
-													const path = outputPath();
-													if (path) {
-														commands.openFilePath(path);
-													}
-												}}
-											>
-												<IconCapFile class="size-4" />
-												Open File
-											</Button>
-											<Button
-												variant="dark"
-												class="flex gap-2 items-center"
-												onClick={async () => {
-													const path = outputPath();
-													if (path) {
-														setClipboardCopyPressed(true);
-														setTimeout(() => {
-															setClipboardCopyPressed(false);
-														}, 2000);
-														await commands.copyVideoToClipboard(path);
-														toast.success(
-															`${exportedAssetLabel()} copied to clipboard`,
-														);
-													}
-												}}
-											>
-												{!clipboardCopyPressed() ? (
-													<IconCapCopy class="size-4" />
-												) : (
-													<IconLucideCheck class="size-4 svgpathanimation" />
-												)}
-												Copy to Clipboard
-											</Button>
-										</div>
-									</Show>
-
-									<Button
-										variant="gray"
-										class="flex gap-1.5 items-center"
-										onClick={() => {
-											setExportState({ type: "idle" });
-											handleBack();
-										}}
+						<div class="flex absolute inset-0 z-50 justify-end items-end p-4 text-ed-text-1">
+							<div class="flex flex-col gap-3 w-[300px] p-3.5 rounded-[10px] bg-ed-card shadow-ed-card">
+								<Switch>
+									<Match
+										when={exportState.action === "copy" && exportState}
+										keyed
 									>
-										<IconCapMoveLeft class="size-4" />
-										Back to editor
-									</Button>
-								</div>
-							</Show>
+										{(copyState) => (
+											<Switch>
+												<Match
+													when={
+														(copyState.type === "starting" ||
+															copyState.type === "rendering") &&
+														copyState
+													}
+													keyed
+												>
+													{(renderState) => (
+														<ActiveExport
+															heading={
+																renderState.type === "rendering"
+																	? `Rendering ${exportMediumLabel()}`
+																	: "Preparing export"
+															}
+															state={renderState}
+															onCancel={handleCancel}
+														/>
+													)}
+												</Match>
+												<Match when={copyState.type === "copying"}>
+													<ActiveExport heading="Copying to clipboard" />
+												</Match>
+												<Match when={copyState.type === "done"}>
+													<CompletedExport
+														title="Copied to clipboard"
+														subtitle={`Your ${exportMediumLabel()} is ready to paste`}
+													/>
+												</Match>
+											</Switch>
+										)}
+									</Match>
+
+									<Match
+										when={exportState.action === "save" && exportState}
+										keyed
+									>
+										{(saveState) => (
+											<Switch>
+												<Match
+													when={
+														(saveState.type === "starting" ||
+															saveState.type === "rendering") &&
+														saveState
+													}
+													keyed
+												>
+													{(renderState) => (
+														<ActiveExport
+															heading={
+																renderState.type === "rendering"
+																	? `Rendering ${exportMediumLabel()}`
+																	: "Preparing export"
+															}
+															state={renderState}
+															onCancel={handleCancel}
+														/>
+													)}
+												</Match>
+												<Match when={saveState.type === "copying"}>
+													<ActiveExport heading="Saving to file" />
+												</Match>
+												<Match when={saveState.type === "done"}>
+													<CompletedExport
+														title="Export complete"
+														subtitle={`Your ${exportMediumLabel()} is ready`}
+													/>
+												</Match>
+											</Switch>
+										)}
+									</Match>
+								</Switch>
+
+								<Show when={exportState.type === "done"}>
+									<div class="flex flex-col gap-2">
+										<Show when={exportState.action === "save"}>
+											<div class="flex gap-2">
+												<Button
+													variant="dark"
+													size="sm"
+													class="flex flex-1 gap-1.5 items-center justify-center"
+													onClick={() => {
+														const path = outputPath();
+														if (path) {
+															commands.openFilePath(path);
+														}
+													}}
+												>
+													<IconCapFile class="size-3.5" />
+													Open File
+												</Button>
+												<Button
+													variant="dark"
+													size="sm"
+													class="flex flex-1 gap-1.5 items-center justify-center"
+													onClick={async () => {
+														const path = outputPath();
+														if (path) {
+															setClipboardCopyPressed(true);
+															setTimeout(() => {
+																setClipboardCopyPressed(false);
+															}, 2000);
+															await commands.copyVideoToClipboard(path);
+															toast.success(
+																`${exportedAssetLabel()} copied to clipboard`,
+															);
+														}
+													}}
+												>
+													{!clipboardCopyPressed() ? (
+														<IconCapCopy class="size-3.5" />
+													) : (
+														<IconLucideCheck class="size-3.5 svgpathanimation" />
+													)}
+													Copy
+												</Button>
+											</div>
+										</Show>
+
+										<Button
+											variant="gray"
+											size="sm"
+											class="flex gap-1.5 items-center justify-center"
+											onClick={() => {
+												setExportState({ type: "idle" });
+												handleBack();
+											}}
+										>
+											<IconCapMoveLeft class="size-3.5" />
+											Back to editor
+										</Button>
+									</div>
+								</Show>
+							</div>
 						</div>
 					);
 				}}
@@ -1560,43 +1559,21 @@ function ExportStat(props: {
 	);
 }
 
-function ProgressRing(props: { percent?: number; indeterminate?: boolean }) {
+function ProgressBar(props: { percent?: number; indeterminate?: boolean }) {
 	const pct = () => Math.max(0, Math.min(100, props.percent ?? 0));
 
 	return (
-		<div class="relative size-20">
-			<svg
-				class={cx("size-20 -rotate-90", props.indeterminate && "animate-spin")}
-				viewBox="0 0 64 64"
-				fill="none"
+		<div class="relative h-1 w-full overflow-hidden rounded-sm bg-ed-ctl-active">
+			<Show
+				when={!props.indeterminate}
+				fallback={
+					<div class="absolute inset-y-0 w-full animate-shimmer bg-linear-to-r from-transparent from-20% via-ed-accent via-50% to-transparent to-80%" />
+				}
 			>
-				<circle
-					cx="32"
-					cy="32"
-					r="28"
-					stroke="currentColor"
-					stroke-width="4"
-					class="text-ed-ctl-active"
+				<div
+					class="h-full rounded-sm bg-ed-accent transition-[width] duration-300"
+					style={{ width: `${pct()}%` }}
 				/>
-				<circle
-					cx="32"
-					cy="32"
-					r="28"
-					stroke="currentColor"
-					stroke-width="4"
-					stroke-linecap="round"
-					stroke-dasharray={
-						props.indeterminate ? "44 176" : `${pct() * 1.76} 176`
-					}
-					class="transition-all duration-300 text-ed-accent"
-				/>
-			</svg>
-			<Show when={!props.indeterminate}>
-				<div class="flex absolute inset-0 justify-center items-center">
-					<span class="text-sm font-medium tabular-nums text-ed-text-1">
-						{Math.round(pct())}%
-					</span>
-				</div>
 			</Show>
 		</div>
 	);
@@ -1618,40 +1595,49 @@ function ActiveExport(props: {
 	};
 
 	return (
-		<div class="flex flex-col gap-5 items-center w-72 text-center">
-			<ProgressRing
+		<div class="flex flex-col gap-2.5">
+			<div class="flex gap-3 items-center">
+				<div class="flex flex-col flex-1 min-w-0 gap-px">
+					<h2 class="text-[13px] font-medium text-ed-text-1 truncate">
+						{props.heading}
+					</h2>
+					<Show when={frames()}>
+						{(rendered) => (
+							<p class="text-[11px] tabular-nums text-ed-text-3">
+								{rendered().renderedCount.toLocaleString()} /{" "}
+								{rendered().totalFrames.toLocaleString()} frames
+							</p>
+						)}
+					</Show>
+				</div>
+				<Show when={percent() !== undefined}>
+					<span class="text-[12px] font-medium tabular-nums text-ed-text-2">
+						{Math.round(percent() ?? 0)}%
+					</span>
+				</Show>
+				<Show when={props.onCancel}>
+					<Button variant="gray" size="xs" onClick={() => props.onCancel?.()}>
+						Cancel
+					</Button>
+				</Show>
+			</div>
+			<ProgressBar
 				percent={percent()}
 				indeterminate={percent() === undefined}
 			/>
-			<div class="flex flex-col gap-1 items-center">
-				<h2 class="text-base font-medium text-ed-text-1">{props.heading}</h2>
-				<Show when={frames()}>
-					{(rendered) => (
-						<p class="text-[12px] tabular-nums text-ed-text-2">
-							{rendered().renderedCount.toLocaleString()} /{" "}
-							{rendered().totalFrames.toLocaleString()} frames
-						</p>
-					)}
-				</Show>
-			</div>
-			<Show when={props.onCancel}>
-				<Button variant="gray" size="sm" onClick={() => props.onCancel?.()}>
-					Cancel
-				</Button>
-			</Show>
 		</div>
 	);
 }
 
 function CompletedExport(props: { title: string; subtitle: string }) {
 	return (
-		<div class="flex flex-col gap-4 items-center text-center">
-			<div class="flex justify-center items-center rounded-sm size-16 bg-ed-accent/12">
-				<IconLucideCheck class="size-8 text-ed-accent" />
+		<div class="flex gap-2.5 items-center">
+			<div class="flex shrink-0 justify-center items-center rounded-md size-8 bg-ed-accent/12">
+				<IconLucideCheck class="size-4 text-ed-accent" />
 			</div>
-			<div class="flex flex-col gap-1 items-center">
-				<h2 class="text-base font-medium text-ed-text-1">{props.title}</h2>
-				<p class="text-[12px] text-ed-text-2">{props.subtitle}</p>
+			<div class="flex flex-col min-w-0 gap-px">
+				<h2 class="text-[13px] font-medium text-ed-text-1">{props.title}</h2>
+				<p class="text-[11px] text-ed-text-3 truncate">{props.subtitle}</p>
 			</div>
 		</div>
 	);

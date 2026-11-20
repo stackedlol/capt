@@ -46,7 +46,7 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tauri::{AppHandle, Listener, Manager, path::BaseDirectory};
+use tauri::{AppHandle, Listener, Manager};
 use tauri_plugin_dialog::{
     DialogExt, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind,
 };
@@ -90,500 +90,6 @@ fn recording_stopped_share_url(link: &str) -> String {
     } else {
         format!("{link}?recordingStopped=1")
     }
-}
-
-const CURRENT_DESKTOP_BACKGROUND_BASENAME: &str = "current-desktop-background";
-const CURRENT_DESKTOP_BACKGROUND_FILENAME: &str = "current-desktop-background.jpg";
-const CURRENT_DESKTOP_BACKGROUND_PENDING_FILENAME: &str = "current-desktop-background.pending.jpg";
-const DESKTOP_BACKGROUND_MAX_DIMENSION: u32 = 2560;
-const DESKTOP_BACKGROUND_JPEG_QUALITY: u8 = 82;
-
-fn current_desktop_background_snapshot_path(recording_dir: &Path) -> PathBuf {
-    recording_dir
-        .join("assets")
-        .join(CURRENT_DESKTOP_BACKGROUND_FILENAME)
-}
-
-fn stored_current_desktop_background_path(recording_dir: &Path) -> Option<String> {
-    let path = current_desktop_background_snapshot_path(recording_dir);
-    path.exists().then(|| path.to_string_lossy().into_owned())
-}
-
-fn pending_current_desktop_background_snapshot_path(recording_dir: &Path) -> PathBuf {
-    recording_dir
-        .join("assets")
-        .join(CURRENT_DESKTOP_BACKGROUND_PENDING_FILENAME)
-}
-
-fn spawn_current_desktop_background_snapshot(
-    recording_dir: PathBuf,
-    capture_target: ScreenCaptureTarget,
-) {
-    if matches!(capture_target, ScreenCaptureTarget::CameraOnly) {
-        return;
-    }
-
-    tokio::spawn(async move {
-        match store_current_desktop_background_snapshot(recording_dir, capture_target).await {
-            Ok(CurrentDesktopBackgroundSnapshot::Stored(path)) => debug!(
-                path = %path.display(),
-                "Stored current desktop background for recording"
-            ),
-            Ok(CurrentDesktopBackgroundSnapshot::SkippedProtectedLocation(path)) => debug!(
-                path = %path.display(),
-                "Skipped current desktop background from protected location"
-            ),
-            Err(reason) => debug!(
-                %reason,
-                "Current desktop background snapshot unavailable"
-            ),
-        }
-    });
-}
-
-enum CurrentDesktopBackgroundSnapshot {
-    Stored(PathBuf),
-    SkippedProtectedLocation(PathBuf),
-}
-
-enum CurrentDesktopBackgroundWrite {
-    Stored,
-    SkippedProtectedLocation(PathBuf),
-}
-
-async fn store_current_desktop_background_snapshot(
-    recording_dir: PathBuf,
-    capture_target: ScreenCaptureTarget,
-) -> Result<CurrentDesktopBackgroundSnapshot, String> {
-    let display_id = capture_target
-        .display()
-        .map(|display| display.id().to_string());
-
-    tokio::task::spawn_blocking(move || {
-        let output_path = current_desktop_background_snapshot_path(&recording_dir);
-        let pending_path = pending_current_desktop_background_snapshot_path(&recording_dir);
-        write_current_desktop_background_to(
-            &output_path,
-            &pending_path,
-            display_id.as_deref(),
-            true,
-        )
-        .map(|result| match result {
-            CurrentDesktopBackgroundWrite::Stored => {
-                CurrentDesktopBackgroundSnapshot::Stored(output_path)
-            }
-            CurrentDesktopBackgroundWrite::SkippedProtectedLocation(path) => {
-                CurrentDesktopBackgroundSnapshot::SkippedProtectedLocation(path)
-            }
-        })
-    })
-    .await
-    .map_err(|err| format!("Desktop background snapshot task failed: {err}"))?
-}
-
-#[tauri::command]
-#[specta::specta]
-#[instrument]
-pub async fn import_current_desktop_background(project_path: String) -> Result<String, String> {
-    let project_dir = PathBuf::from(project_path);
-
-    tokio::task::spawn_blocking(move || {
-        let source_path = current_desktop_background_source_path(None)
-            .ok_or_else(|| "Current desktop background path not found".to_string())?;
-        import_current_desktop_background_from_source(&project_dir, &source_path)
-    })
-    .await
-    .map_err(|err| format!("Desktop background snapshot task failed: {err}"))?
-}
-
-fn import_current_desktop_background_from_source(
-    project_dir: &Path,
-    source_path: &Path,
-) -> Result<String, String> {
-    let assets_dir = project_dir.join("assets");
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_nanos())
-        .unwrap_or(0);
-    let output_name = format!("{CURRENT_DESKTOP_BACKGROUND_BASENAME}-{timestamp}.jpg");
-    let output_path = assets_dir.join(&output_name);
-    let pending_path = assets_dir.join(format!(
-        "{CURRENT_DESKTOP_BACKGROUND_BASENAME}-{timestamp}.pending.jpg"
-    ));
-
-    if !matches!(
-        write_desktop_background_source_to(source_path, &output_path, &pending_path)?,
-        CurrentDesktopBackgroundWrite::Stored
-    ) {
-        return Err("Current desktop background snapshot was skipped".to_string());
-    }
-
-    Ok(output_path.to_string_lossy().into_owned())
-}
-
-fn write_current_desktop_background_to(
-    output_path: &Path,
-    pending_path: &Path,
-    display_id: Option<&str>,
-    enforce_protected_check: bool,
-) -> Result<CurrentDesktopBackgroundWrite, String> {
-    let source_path = current_desktop_background_source_path(display_id)
-        .ok_or_else(|| "Current desktop background path not found".to_string())?;
-
-    if enforce_protected_check && desktop_background_source_requires_user_prompt(&source_path) {
-        return Ok(CurrentDesktopBackgroundWrite::SkippedProtectedLocation(
-            source_path,
-        ));
-    }
-
-    write_desktop_background_source_to(&source_path, output_path, pending_path)
-}
-
-fn write_desktop_background_source_to(
-    source_path: &Path,
-    output_path: &Path,
-    pending_path: &Path,
-) -> Result<CurrentDesktopBackgroundWrite, String> {
-    if !source_path.exists() {
-        return Err(format!(
-            "Current desktop background does not exist: {}",
-            source_path.display()
-        ));
-    }
-
-    if let Some(parent) = output_path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|err| format!("Failed to create background assets directory: {err}"))?;
-    }
-
-    let _ = std::fs::remove_file(pending_path);
-    if let Err(error) = write_desktop_background_snapshot(source_path, pending_path) {
-        let _ = std::fs::remove_file(pending_path);
-        return Err(error);
-    }
-
-    if output_path.exists() {
-        std::fs::remove_file(output_path)
-            .map_err(|err| format!("Failed to replace current desktop background: {err}"))?;
-    }
-
-    std::fs::rename(pending_path, output_path)
-        .map_err(|err| format!("Failed to store current desktop background: {err}"))?;
-
-    Ok(CurrentDesktopBackgroundWrite::Stored)
-}
-
-#[cfg(target_os = "macos")]
-fn current_desktop_background_source_path(display_id: Option<&str>) -> Option<PathBuf> {
-    use cocoa::appkit::NSScreen;
-    use cocoa::base::{id, nil};
-    use cocoa::foundation::NSString;
-    use objc::{class, msg_send, sel, sel_impl};
-    use std::ffi::CStr;
-
-    unsafe {
-        let screen =
-            macos_screen_for_display_id(display_id).unwrap_or_else(|| NSScreen::mainScreen(nil));
-        if screen == nil {
-            return None;
-        }
-
-        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
-        if workspace == nil {
-            return None;
-        }
-
-        let url: id = msg_send![workspace, desktopImageURLForScreen: screen];
-        if url == nil {
-            return None;
-        }
-
-        let path: id = msg_send![url, path];
-        if path == nil {
-            return None;
-        }
-
-        let path = CStr::from_ptr(NSString::UTF8String(path))
-            .to_string_lossy()
-            .to_string();
-        (!path.is_empty()).then(|| PathBuf::from(path))
-    }
-}
-
-#[cfg(target_os = "macos")]
-fn macos_screen_for_display_id(display_id: Option<&str>) -> Option<cocoa::base::id> {
-    use cocoa::appkit::NSScreen;
-    use cocoa::base::{id, nil};
-    use cocoa::foundation::{NSArray, NSDictionary, NSString};
-    use objc::{msg_send, sel, sel_impl};
-
-    let expected_id = display_id?.parse::<u32>().ok()?;
-
-    unsafe {
-        let screens = NSScreen::screens(nil);
-        if screens == nil {
-            return None;
-        }
-
-        let screen_number_key = NSString::alloc(nil).init_str("NSScreenNumber");
-        for index in 0..NSArray::count(screens) {
-            let screen: id = screens.objectAtIndex(index);
-            if screen == nil {
-                continue;
-            }
-
-            let device_description = NSScreen::deviceDescription(screen);
-            let number = NSDictionary::valueForKey_(device_description, screen_number_key) as id;
-            if number == nil {
-                continue;
-            }
-
-            let number_value: u32 = msg_send![number, unsignedIntValue];
-            if number_value == expected_id {
-                return Some(screen);
-            }
-        }
-    }
-
-    None
-}
-
-#[cfg(target_os = "windows")]
-fn current_desktop_background_source_path(_display_id: Option<&str>) -> Option<PathBuf> {
-    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
-
-    let mut buffer = vec![0u16; 32_768];
-    unsafe {
-        SystemParametersInfoW(
-            SPI_GETDESKWALLPAPER,
-            u32::try_from(buffer.len()).ok()?,
-            Some(buffer.as_mut_ptr().cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-        .ok()?;
-    }
-
-    let len = buffer
-        .iter()
-        .position(|character| *character == 0)
-        .unwrap_or(buffer.len());
-    (len > 0).then(|| PathBuf::from(OsString::from_wide(&buffer[..len])))
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn current_desktop_background_source_path(_display_id: Option<&str>) -> Option<PathBuf> {
-    None
-}
-
-fn desktop_background_source_requires_user_prompt(source_path: &Path) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        dirs::home_dir().is_some_and(|home_dir| {
-            desktop_background_source_requires_user_prompt_for_home(source_path, &home_dir)
-        })
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = source_path;
-        false
-    }
-}
-
-#[cfg(any(target_os = "macos", test))]
-fn desktop_background_source_requires_user_prompt_for_home(
-    source_path: &Path,
-    home_dir: &Path,
-) -> bool {
-    [
-        home_dir.join("Desktop"),
-        home_dir.join("Documents"),
-        home_dir.join("Downloads"),
-        home_dir.join("Library/Mobile Documents"),
-        home_dir.join("Library/CloudStorage"),
-    ]
-    .iter()
-    .any(|protected_dir| source_path.starts_with(protected_dir))
-}
-
-#[cfg(target_os = "macos")]
-fn macos_image_pixel_dimensions(path: &Path) -> Option<(u32, u32)> {
-    let output = std::process::Command::new("sips")
-        .arg("-g")
-        .arg("pixelWidth")
-        .arg("-g")
-        .arg("pixelHeight")
-        .arg(path)
-        .output()
-        .ok()?;
-
-    if !output.status.success() {
-        return None;
-    }
-
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut width = None;
-    let mut height = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if let Some(value) = line.strip_prefix("pixelWidth:") {
-            width = value.trim().parse::<u32>().ok();
-        } else if let Some(value) = line.strip_prefix("pixelHeight:") {
-            height = value.trim().parse::<u32>().ok();
-        }
-    }
-
-    Some((width?, height?))
-}
-
-#[cfg(target_os = "macos")]
-fn write_desktop_background_snapshot(source_path: &Path, output_path: &Path) -> Result<(), String> {
-    // `sips -Z` resizes in both directions, so it upscales sources smaller than the
-    // target. Only cap dimensions when the source actually exceeds the limit.
-    let needs_downscale =
-        macos_image_pixel_dimensions(source_path).is_none_or(|(width, height)| {
-            width > DESKTOP_BACKGROUND_MAX_DIMENSION || height > DESKTOP_BACKGROUND_MAX_DIMENSION
-        });
-
-    let mut command = std::process::Command::new("sips");
-    command
-        .arg("-s")
-        .arg("format")
-        .arg("jpeg")
-        .arg("-s")
-        .arg("formatOptions")
-        .arg(DESKTOP_BACKGROUND_JPEG_QUALITY.to_string());
-
-    if needs_downscale {
-        command
-            .arg("-Z")
-            .arg(DESKTOP_BACKGROUND_MAX_DIMENSION.to_string());
-    }
-
-    let sips_result = command
-        .arg(source_path)
-        .arg("--out")
-        .arg(output_path)
-        .output();
-
-    if let Ok(output) = sips_result
-        && output.status.success()
-    {
-        return Ok(());
-    }
-
-    write_desktop_background_snapshot_with_image_crate(source_path, output_path)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn write_desktop_background_snapshot(source_path: &Path, output_path: &Path) -> Result<(), String> {
-    write_desktop_background_snapshot_with_image_crate(source_path, output_path)
-}
-
-fn write_desktop_background_snapshot_with_image_crate(
-    source_path: &Path,
-    output_path: &Path,
-) -> Result<(), String> {
-    use image::ImageEncoder;
-    use std::io::Write;
-
-    let image = image::open(source_path)
-        .map_err(|err| format!("Failed to decode current desktop background: {err}"))?;
-
-    let image = if image.width() > DESKTOP_BACKGROUND_MAX_DIMENSION
-        || image.height() > DESKTOP_BACKGROUND_MAX_DIMENSION
-    {
-        image.resize(
-            DESKTOP_BACKGROUND_MAX_DIMENSION,
-            DESKTOP_BACKGROUND_MAX_DIMENSION,
-            image::imageops::FilterType::Triangle,
-        )
-    } else {
-        image
-    };
-
-    let rgb = image.to_rgb8();
-    let file = std::fs::File::create(output_path)
-        .map_err(|err| format!("Failed to create current desktop background: {err}"))?;
-    let mut writer = std::io::BufWriter::new(file);
-
-    image::codecs::jpeg::JpegEncoder::new_with_quality(
-        &mut writer,
-        DESKTOP_BACKGROUND_JPEG_QUALITY,
-    )
-    .write_image(
-        rgb.as_raw(),
-        rgb.width(),
-        rgb.height(),
-        image::ExtendedColorType::Rgb8,
-    )
-    .map_err(|err| format!("Failed to save current desktop background: {err}"))?;
-
-    writer
-        .flush()
-        .map_err(|err| format!("Failed to finalize current desktop background: {err}"))
-}
-
-pub fn spawn_heal_oversized_desktop_background_snapshots(recording_dir: PathBuf) {
-    tokio::task::spawn_blocking(move || {
-        heal_oversized_desktop_background_snapshots(&recording_dir);
-    });
-}
-
-fn heal_oversized_desktop_background_snapshots(recording_dir: &Path) {
-    let assets_dir = recording_dir.join("assets");
-    let Ok(entries) = std::fs::read_dir(&assets_dir) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-
-        if !name.starts_with(CURRENT_DESKTOP_BACKGROUND_BASENAME)
-            || name.contains(".pending.")
-            || !name.ends_with(".jpg")
-        {
-            continue;
-        }
-
-        match downscale_background_snapshot_in_place(&path) {
-            Ok(true) => {
-                info!(path = %path.display(), "Recompressed oversized desktop background snapshot")
-            }
-            Ok(false) => {}
-            Err(error) => {
-                debug!(%error, path = %path.display(), "Failed to recompress desktop background snapshot")
-            }
-        }
-    }
-}
-
-fn downscale_background_snapshot_in_place(path: &Path) -> Result<bool, String> {
-    let (width, height) = image::image_dimensions(path)
-        .map_err(|err| format!("Failed to read background dimensions: {err}"))?;
-
-    if width <= DESKTOP_BACKGROUND_MAX_DIMENSION && height <= DESKTOP_BACKGROUND_MAX_DIMENSION {
-        return Ok(false);
-    }
-
-    let pending_path = path.with_extension("pending.jpg");
-    let _ = std::fs::remove_file(&pending_path);
-
-    if let Err(error) = write_desktop_background_snapshot_with_image_crate(path, &pending_path) {
-        let _ = std::fs::remove_file(&pending_path);
-        return Err(error);
-    }
-
-    std::fs::rename(&pending_path, path)
-        .map_err(|err| format!("Failed to replace desktop background snapshot: {err}"))?;
-
-    Ok(true)
 }
 
 #[derive(Clone)]
@@ -3212,13 +2718,6 @@ async fn start_recording_prepared(
         return Ok(RecordingAction::Started);
     }
 
-    if matches!(inputs.mode, RecordingMode::Studio) {
-        spawn_current_desktop_background_snapshot(
-            project_file_path.clone(),
-            inputs.capture_target.clone(),
-        );
-    }
-
     let _ = RecordingEvent::Started.emit(&app);
     let _ = RecordingStarted.emit(&app);
     let _ = watcher_started_tx.send(());
@@ -5280,7 +4779,6 @@ pub async fn take_screenshot(
                 CapWindowId::TargetSelectOverlay { .. }
                     | CapWindowId::WindowCaptureOccluder { .. }
                     | CapWindowId::CaptureArea
-                    | CapWindowId::ModeSelect
                     | CapWindowId::RecordingsOverlay
             )
         {
@@ -5911,7 +5409,6 @@ async fn handle_recording_finish(
                 &recordings,
                 PresetsStore::get_default_preset(app)?.map(|p| p.config),
                 Some(&capture_target),
-                stored_current_desktop_background_path(&recording_dir),
                 camera_snapshot.as_ref(),
             );
 
@@ -6171,7 +5668,6 @@ async fn finalize_studio_recording(
         &recordings,
         default_preset,
         capture_target.as_ref(),
-        stored_current_desktop_background_path(&recording_dir),
         camera_snapshot.as_ref(),
     );
 
@@ -6369,7 +5865,6 @@ fn project_config_from_recording(
     recordings: &ProjectRecordingsMeta,
     default_config: Option<ProjectConfiguration>,
     capture_target: Option<&ScreenCaptureTarget>,
-    stored_desktop_background_path: Option<String>,
     camera_snapshot: Option<&StudioCameraSnapshot>,
 ) -> ProjectConfiguration {
     let settings = GeneralSettingsStore::get(app)
@@ -6393,13 +5888,7 @@ fn project_config_from_recording(
         );
     }
     config.cursor.size = cap_project::CursorConfiguration::default().size;
-    apply_recording_presentation_defaults(
-        app,
-        &mut config,
-        capture_target,
-        using_default_config,
-        stored_desktop_background_path,
-    );
+    apply_screen_recording_presentation_defaults(&mut config, capture_target);
 
     if let Some(snapshot) = camera_snapshot {
         snapshot.apply(&mut config);
@@ -6566,32 +6055,6 @@ fn should_enable_notch_overlay(
         )
 }
 
-fn apply_recording_presentation_defaults(
-    app: &AppHandle,
-    config: &mut ProjectConfiguration,
-    capture_target: Option<&ScreenCaptureTarget>,
-    using_default_config: bool,
-    stored_desktop_background_path: Option<String>,
-) {
-    let default_wallpaper_path = if using_default_config {
-        stored_desktop_background_path.or_else(|| {
-            app.path()
-                .resolve("assets/backgrounds/cities/sf.jpg", BaseDirectory::Resource)
-                .ok()
-                .map(|path| path.to_string_lossy().into_owned())
-        })
-    } else {
-        None
-    };
-
-    apply_screen_recording_presentation_defaults(
-        config,
-        capture_target,
-        using_default_config,
-        default_wallpaper_path,
-    );
-}
-
 fn apply_animated_gradient_default(
     config: &mut ProjectConfiguration,
     library: Option<&cap_project::AnimatedGradientLibrary>,
@@ -6615,25 +6078,14 @@ const DEFAULT_SCREEN_RECORDING_BACKGROUND_ROUNDING_PERCENT: f64 = 7.5;
 fn apply_screen_recording_presentation_defaults(
     config: &mut ProjectConfiguration,
     capture_target: Option<&ScreenCaptureTarget>,
-    using_default_config: bool,
-    default_wallpaper_path: Option<String>,
 ) {
-    use cap_project::{BackgroundSource, ScreenMovementSpring};
+    use cap_project::ScreenMovementSpring;
 
     if matches!(capture_target, Some(ScreenCaptureTarget::CameraOnly)) {
         return;
     }
 
-    let has_default_background = matches!(
-        &config.background.source,
-        BackgroundSource::Color { value, alpha } if *value == [255, 255, 255] && *alpha == 255
-    );
-
-    if using_default_config && has_default_background {
-        if let Some(path) = default_wallpaper_path {
-            config.background.source = BackgroundSource::Wallpaper { path: Some(path) };
-        }
-    }
+    config.cursor.hide = true;
 
     if config.background.padding <= f64::EPSILON {
         config.background.padding = 10.0;
@@ -6658,7 +6110,7 @@ fn apply_screen_recording_presentation_defaults(
 pub fn default_project_config() -> ProjectConfiguration {
     let mut config = ProjectConfiguration::default();
 
-    apply_screen_recording_presentation_defaults(&mut config, None, false, None);
+    apply_screen_recording_presentation_defaults(&mut config, None);
 
     if config.background.rounding <= f64::EPSILON {
         config.background.rounding = DEFAULT_SCREEN_RECORDING_BACKGROUND_ROUNDING_PERCENT;
@@ -6850,12 +6302,7 @@ mod tests {
             cap_project::BackgroundSource::Color { .. }
         ));
         apply_animated_gradient_default(&mut project, Some(&library), true, None);
-        apply_screen_recording_presentation_defaults(
-            &mut project,
-            None,
-            true,
-            Some("wallpaper.jpg".into()),
-        );
+        apply_screen_recording_presentation_defaults(&mut project, None);
         let cap_project::BackgroundSource::AnimatedGradient { config } = project.background.source
         else {
             panic!("Expected remembered gradient");
@@ -7093,63 +6540,6 @@ mod tests {
     }
 
     #[test]
-    fn skips_desktop_background_paths_that_can_trigger_macos_prompts() {
-        let home = Path::new("/Users/test");
-
-        assert!(desktop_background_source_requires_user_prompt_for_home(
-            Path::new("/Users/test/Downloads/wallpaper.jpg"),
-            home
-        ));
-        assert!(desktop_background_source_requires_user_prompt_for_home(
-            Path::new("/Users/test/Library/CloudStorage/iCloud Drive/wallpaper.jpg"),
-            home
-        ));
-        assert!(!desktop_background_source_requires_user_prompt_for_home(
-            Path::new("/Users/test/Pictures/wallpaper.jpg"),
-            home
-        ));
-        assert!(!desktop_background_source_requires_user_prompt_for_home(
-            Path::new("/System/Library/Desktop Pictures/wallpaper.jpg"),
-            home
-        ));
-    }
-
-    #[test]
-    fn importing_a_desktop_background_preserves_referenced_snapshots() {
-        let dir = tempdir().unwrap();
-        let project = dir.path().join("project.cap");
-        let source = dir.path().join("wallpaper.jpg");
-        image::RgbImage::from_pixel(32, 16, image::Rgb([40, 120, 200]))
-            .save(&source)
-            .unwrap();
-        let previous = project.join("assets/current-desktop-background-1.jpg");
-        let previous_pending = project.join("assets/current-desktop-background-1.pending.jpg");
-        assert!(matches!(
-            write_desktop_background_source_to(&source, &previous, &previous_pending).unwrap(),
-            CurrentDesktopBackgroundWrite::Stored
-        ));
-        let saved_style_path = previous.clone();
-        let history_path = previous.clone();
-        let previous_bytes = std::fs::read(&previous).unwrap();
-        let sibling_pending = project.join("assets/current-desktop-background-2.pending.jpg");
-        std::fs::write(&sibling_pending, b"another import in progress").unwrap();
-
-        image::RgbImage::from_pixel(48, 24, image::Rgb([180, 60, 30]))
-            .save(&source)
-            .unwrap();
-        let imported = import_current_desktop_background_from_source(&project, &source).unwrap();
-
-        assert_ne!(Path::new(&imported), previous);
-        assert_eq!(image::image_dimensions(&imported).unwrap(), (48, 24));
-        assert_eq!(std::fs::read(saved_style_path).unwrap(), previous_bytes);
-        assert_eq!(image::image_dimensions(history_path).unwrap(), (32, 16));
-        assert_eq!(
-            std::fs::read(sibling_pending).unwrap(),
-            b"another import in progress"
-        );
-    }
-
-    #[test]
     fn notch_overlay_requires_recorded_geometry_on_screen_target() {
         let display = ScreenCaptureTarget::Display {
             id: "1".parse().unwrap(),
@@ -7181,8 +6571,6 @@ mod tests {
         apply_screen_recording_presentation_defaults(
             &mut config,
             Some(&ScreenCaptureTarget::CameraOnly),
-            true,
-            Some("wallpaper.jpg".to_string()),
         );
 
         assert_eq!(config.background.padding, 0.0);
@@ -7202,18 +6590,16 @@ mod tests {
             id: "1".parse().unwrap(),
         };
 
-        apply_screen_recording_presentation_defaults(
-            &mut config,
-            Some(&capture_target),
-            true,
-            Some("wallpaper.jpg".to_string()),
-        );
+        apply_screen_recording_presentation_defaults(&mut config, Some(&capture_target));
 
         assert_eq!(config.background.padding, 10.0);
         assert_eq!(config.background.rounding, 7.5);
         assert!(matches!(
             config.background.source,
-            cap_project::BackgroundSource::Wallpaper { path: Some(path) } if path == "wallpaper.jpg"
+            cap_project::BackgroundSource::Color {
+                value: [255, 255, 255],
+                alpha: 255,
+            }
         ));
     }
 
@@ -7224,12 +6610,7 @@ mod tests {
             id: "1".parse().unwrap(),
         };
 
-        apply_screen_recording_presentation_defaults(
-            &mut config,
-            Some(&capture_target),
-            true,
-            Some("wallpaper.jpg".to_string()),
-        );
+        apply_screen_recording_presentation_defaults(&mut config, Some(&capture_target));
 
         assert_eq!(config.background.rounding, 7.5);
         assert!(config.background.border.is_none());
@@ -9754,7 +9135,7 @@ pub(crate) fn preparing_presentation_snapshot(
         return Err("Presentation requires ordinary finalization".into());
     }
     config.cursor.size = cap_project::CursorConfiguration::default().size;
-    apply_screen_recording_presentation_defaults(&mut config, capture_target, false, None);
+    apply_screen_recording_presentation_defaults(&mut config, capture_target);
     Ok(config)
 }
 
@@ -9827,7 +9208,7 @@ mod preparing_presentation_tests {
         let projected = preparing_presentation_snapshot(Some(&config), Some(&target)).unwrap();
         let mut ordinary = config;
         ordinary.cursor.size = cap_project::CursorConfiguration::default().size;
-        apply_screen_recording_presentation_defaults(&mut ordinary, Some(&target), false, None);
+        apply_screen_recording_presentation_defaults(&mut ordinary, Some(&target));
         assert_eq!(
             serde_json::to_value(projected).unwrap(),
             serde_json::to_value(ordinary).unwrap()
@@ -9899,7 +9280,7 @@ mod preparing_presentation_parity_tests {
     ) -> ProjectConfiguration {
         let mut config = preset.clone();
         config.cursor.size = cap_project::CursorConfiguration::default().size;
-        apply_screen_recording_presentation_defaults(&mut config, Some(target), false, None);
+        apply_screen_recording_presentation_defaults(&mut config, Some(target));
         apply_recording_camera_preview_state(
             &mut config,
             &crate::camera::CameraPreviewState::default(),
