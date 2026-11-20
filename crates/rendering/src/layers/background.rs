@@ -511,9 +511,8 @@ impl BackgroundLayer {
                     && same_pattern_except_time(current_pattern, &pattern) =>
                 {
                     if *current_pattern != pattern {
-                        let data =
-                            GradientOrColorUniforms::from(Background::Gradient(gradient.clone()))
-                                .with_pattern(pattern);
+                        let data = GradientOrColorUniforms::from(Background::Gradient(gradient))
+                            .with_pattern(pattern);
                         queue.write_buffer(buffer, 0, bytemuck::cast_slice(&[data]));
                         *current_pattern = pattern;
                         self.generation += 1;

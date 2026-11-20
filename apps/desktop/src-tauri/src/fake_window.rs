@@ -88,7 +88,7 @@ impl FakeWindowListeners {
 
 #[tauri::command]
 #[specta::specta]
-#[instrument(skip(state))]
+#[instrument(skip(window, state))]
 pub async fn set_fake_window_bounds(
     window: tauri::Window,
     name: String,

@@ -1352,7 +1352,7 @@ fn process_with_parakeet(
 
 #[tauri::command]
 #[specta::specta]
-#[instrument]
+#[instrument(skip(app))]
 pub async fn transcribe_audio(
     app: AppHandle,
     video_path: String,
