@@ -1466,7 +1466,6 @@ pub struct App {
     camera_in_use: bool,
     camera_cleanup_done: bool,
     camera_feed: ActorRef<feeds::camera::CameraFeed>,
-    logs_dir: Option<PathBuf>,
     disconnected_inputs: HashSet<RecordingInputKind>,
     was_camera_only_recording: bool,
 }
@@ -6856,7 +6855,6 @@ pub async fn run(recording_logging_handle: LoggingHandle, logs_dir: Option<PathB
                     camera_in_use: false,
                     camera_cleanup_done: false,
                     camera_feed,
-                    logs_dir: logs_dir.clone(),
                     disconnected_inputs: HashSet::new(),
                     was_camera_only_recording: false,
                 })));

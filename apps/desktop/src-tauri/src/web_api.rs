@@ -1,13 +1,8 @@
-use reqwest::StatusCode;
 use tauri::{Emitter, Manager, Runtime};
 use thiserror::Error;
-use tracing::{debug, error, warn};
+use tracing::{debug, warn};
 
-use crate::{
-    ArcLock,
-    auth::{AuthSecret, AuthStore},
-    http_client,
-};
+use crate::{ArcLock, auth::AuthStore};
 
 #[derive(Error, Debug)]
 pub enum AuthedApiError {
@@ -56,21 +51,9 @@ impl From<String> for AuthedApiError {
     }
 }
 
-fn apply_env_headers(req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    let mut req = req
-        .header("X-Cap-Desktop-Version", env!("CARGO_PKG_VERSION"))
-        .header("X-Cap-Desktop-Features", "googleDriveUpload");
-
-    if let Ok(s) = std::env::var("VITE_VERCEL_AUTOMATION_BYPASS_SECRET") {
-        req = req.header("x-vercel-protection-bypass", s);
-    }
-
-    req
-}
-
 fn default_server_url() -> String {
     option_env!("VITE_SERVER_URL")
-        .unwrap_or("https://cap.so")
+        .unwrap_or_default()
         .to_string()
 }
 
@@ -153,26 +136,6 @@ pub(crate) fn inherit_upload_context<F: std::future::Future>(
     }
 }
 
-async fn do_authed_request(
-    client: &reqwest::Client,
-    auth: &AuthStore,
-    build: impl FnOnce(&reqwest::Client, String) -> reqwest::RequestBuilder,
-    url: String,
-) -> Result<reqwest::Response, reqwest::Error> {
-    let req = build(client, url).header(
-        "Authorization",
-        format!(
-            "Bearer {}",
-            match &auth.secret {
-                AuthSecret::ApiKey { api_key } => api_key,
-                AuthSecret::Session { token, .. } => token,
-            }
-        ),
-    );
-
-    apply_env_headers(req).send().await
-}
-
 #[allow(async_fn_in_trait)]
 pub trait ManagerExt<R: Runtime>: Manager<R> {
     async fn authed_api_request(
@@ -180,12 +143,6 @@ pub trait ManagerExt<R: Runtime>: Manager<R> {
         path: impl Into<String>,
         build: impl FnOnce(&reqwest::Client, String) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, AuthedApiError>;
-
-    async fn api_request(
-        &self,
-        path: impl Into<String>,
-        build: impl FnOnce(&reqwest::Client, String) -> reqwest::RequestBuilder,
-    ) -> Result<reqwest::Response, reqwest::Error>;
 
     async fn make_app_url(&self, pathname: impl AsRef<str>) -> String;
 
@@ -196,49 +153,11 @@ impl<T: Manager<R> + Emitter<R>, R: Runtime> ManagerExt<R> for T {
     async fn authed_api_request(
         &self,
         path: impl Into<String>,
-        build: impl FnOnce(&reqwest::Client, String) -> reqwest::RequestBuilder,
+        _build: impl FnOnce(&reqwest::Client, String) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response, AuthedApiError> {
-        let Some(auth) = AuthStore::get(self.app_handle()).map_err(AuthedApiError::AuthStore)?
-        else {
-            debug!("Skipping authenticated API request because user is not logged in");
-            return Err(AuthedApiError::InvalidAuthentication);
-        };
-
-        let path = path.into();
-        let server_url = crate::upload::lifecycle::cancellable(current_server_url(self)).await??;
-        let server_url = if let Some(context) = UploadRequestContext::current() {
-            context.check_identity(&server_url, auth.user_id.as_deref())?;
-            context.server_url
-        } else {
-            server_url
-        };
-        let url = format!("{server_url}{path}");
-        let response = crate::upload::lifecycle::cancellable(do_authed_request(
-            &self.state::<http_client::HttpClient>(),
-            &auth,
-            build,
-            url,
-        ))
-        .await??;
-
-        if response.status() == StatusCode::UNAUTHORIZED {
-            error!("Authentication expired. Please log in again.");
-            return Err(AuthedApiError::InvalidAuthentication);
-        }
-
-        Ok(response)
-    }
-
-    async fn api_request(
-        &self,
-        path: impl Into<String>,
-        build: impl FnOnce(&reqwest::Client, String) -> reqwest::RequestBuilder,
-    ) -> Result<reqwest::Response, reqwest::Error> {
-        let url = self.make_app_url(path.into()).await;
-
-        apply_env_headers(build(&self.state::<http_client::HttpClient>(), url))
-            .send()
-            .await
+        let path: String = path.into();
+        debug!(%path, "capt is local-only; refusing Cap API request");
+        Err(AuthedApiError::InvalidAuthentication)
     }
 
     async fn make_app_url(&self, pathname: impl AsRef<str>) -> String {

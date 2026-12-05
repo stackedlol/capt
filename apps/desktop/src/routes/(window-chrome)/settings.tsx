@@ -6,7 +6,6 @@ import { createSignal, For, onMount, Show, Suspense } from "solid-js";
 import toast from "solid-toast";
 import { CapErrorBoundary } from "~/components/CapErrorBoundary";
 import IconLucideSlidersHorizontal from "~icons/lucide/sliders-horizontal";
-import IconLucideTerminal from "~icons/lucide/terminal";
 import IconLucideZap from "~icons/lucide/zap";
 
 function SettingsContentSkeleton() {
@@ -71,11 +70,6 @@ export default function Settings(props: RouteSectionProps) {
 			href: "hotkeys",
 			name: "Shortcuts",
 			icon: IconCapHotkeys,
-		},
-		{
-			href: "cli",
-			name: "CLI",
-			icon: IconLucideTerminal,
 		},
 		{
 			href: "recordings",
