@@ -866,6 +866,7 @@ fn agent_content_mutations_require_explicit_confirmation() {
             .arg("--format")
             .arg("json")
             .env("CAP_AGENT_TOKEN", "cap_cli_synthetic_test_token")
+            .env("CAP_SERVER_URL", "https://example.invalid")
             .stdin(Stdio::null())
             .output()
             .unwrap();
@@ -916,6 +917,7 @@ fn new_commands_emit_json_errors_for_local_format_flag() {
     let caps_output = cap()
         .args(["caps", "get", "!", "--format", "json"])
         .env("CAP_AGENT_TOKEN", "cap_cli_synthetic_test_token")
+        .env("CAP_SERVER_URL", "https://example.invalid")
         .output()
         .unwrap();
     assert_eq!(caps_output.status.code(), Some(1));

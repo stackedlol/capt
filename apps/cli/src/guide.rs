@@ -118,7 +118,7 @@ fn build() -> Guide {
                 name: "CAP_SERVER_URL",
                 required: false,
                 used_by: "upload, auth login, caps, mcp",
-                description: "Cap server base URL. Defaults to https://cap.so.",
+                description: "Cap server base URL. capt has no default server, so cloud commands need this.",
             },
             EnvVar {
                 name: "CAP_AGENT_TOKEN",

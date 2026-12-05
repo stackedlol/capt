@@ -14,7 +14,6 @@ use serde_json::Value;
 use crate::atomic;
 use crate::{OutputFormat, write_json};
 
-pub const DEFAULT_SERVER: &str = "https://cap.so";
 const AGENT_KEYRING_SERVICE: &str = "so.cap.cli";
 const AGENT_KEYRING_USER: &str = "agent-api";
 const AGENT_GRANTS_KEYRING_USER: &str = "agent-access-grants";
@@ -132,12 +131,23 @@ pub fn server_url() -> String {
     normalize_server(
         env_var("CAP_SERVER_URL")
             .or_else(|| load_desktop_store().as_ref().and_then(store_server))
-            .unwrap_or_else(|| DEFAULT_SERVER.to_string()),
+            .unwrap_or_default(),
     )
 }
 
+fn configured_server() -> Result<String, String> {
+    let server = server_url();
+    if server.is_empty() {
+        return Err(
+            "capt is local-only and has no default Cap server. Set CAP_SERVER_URL to use one."
+                .to_string(),
+        );
+    }
+    Ok(server)
+}
+
 pub fn agent_server_url() -> Result<String, String> {
-    validate_agent_server(server_url())
+    validate_agent_server(configured_server()?)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -384,7 +394,7 @@ pub fn store_agent(
 }
 
 pub fn resolve_agent() -> Result<AgentCredentials, String> {
-    let server = server_url();
+    let server = configured_server()?;
     if let Some(access_token) = agent_env_token() {
         return Ok(AgentCredentials {
             access_token,
@@ -439,7 +449,7 @@ pub fn delete_agent() -> Result<(), String> {
 /// env var nor a desktop login is available.
 pub fn resolve() -> Result<Credentials, String> {
     let store = load_desktop_store();
-    let server = server_url();
+    let server = configured_server()?;
 
     if let Some(api_key) = env_var("CAP_API_KEY") {
         return Ok(Credentials {
@@ -696,7 +706,7 @@ pub async fn status(format: OutputFormat) -> Result<(), String> {
             let server = normalize_server(
                 env_var("CAP_SERVER_URL")
                     .or_else(|| load_desktop_store().as_ref().and_then(store_server))
-                    .unwrap_or_else(|| DEFAULT_SERVER.to_string()),
+                    .unwrap_or_default(),
             );
             AuthStatus {
                 authenticated: false,

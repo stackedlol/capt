@@ -131,7 +131,7 @@ AUTH
 ENVIRONMENT
   CAP_API_KEY         Overrides auth (CLI API key from the Cap dashboard, Settings -> Account);
                       optional when signed into Cap Desktop.
-  CAP_SERVER_URL      Cap server base URL; defaults to Cap Desktop's server, else https://cap.so.
+  CAP_SERVER_URL      Cap server base URL. capt has no default server, so cloud commands need this.
   CAP_NO_MODIFY_PATH  Set to skip editing shell profiles during `cap desktop install-cli`.
   CAP_DESKTOP_FORCE_INSTALL
                       Force the web installer scripts to replace Cap Desktop before linking the CLI.
@@ -203,7 +203,7 @@ enum Commands {
     Recordings(RecordingsArgs),
     /// Upload a recording or video file and get a shareable link
     Upload(upload::UploadArgs),
-    /// Update Cap Desktop and the bundled CLI
+    /// Not available in capt: pull the latest source and rebuild
     Update(FormatArgs),
     /// Show how `cap upload` will authenticate (env key or Cap Desktop login)
     Auth(AuthArgs),
