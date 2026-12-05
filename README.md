@@ -4,9 +4,18 @@
 
 Record the screen. Treat it like footage.
 
-capt is a screen recorder and editor for macOS. It records your screen, camera and mic, then lets you cut it with zooms, trims, captions and backgrounds, and finish it in a GPU effects studio. There is no account, and your recordings stay on your Mac.
+<img src="scripts/capt-brand/capt-demo.gif" width="800" alt="A capt export: zooms that follow each click, the same take through the FX studio, then the lens with tracker boxes">
 
-capt is a fork of [Cap](https://github.com/CapSoftware/Cap). Cap's recording engine and editor are the base; the look, the effects and the AI tools are capt's.
+capt is a local-only screen recorder and editor for macOS. It began as a fork of [Cap](https://github.com/CapSoftware/Cap), the open-source app behind [cap.so](https://cap.so), and has gone its own way: no account and no cloud, a much smaller app, and a more visual interface that gets you recording fast.
+
+## capt and Cap
+
+capt keeps Cap's recording engine and editor: screen, camera and mic capture, zooms, trims, captions, backgrounds and export. The rest is different.
+
+- **Local only.** No sign-in, uploads, share links, analytics or auto-updater. Nothing is sent to Cap's servers, and your recordings stay on your Mac.
+- **Smaller.** Cap is a platform: a desktop app, a web app, a mobile app, a Chrome extension and the servers behind them. capt is the desktop app alone, about 840,000 lines smaller than the code it forked from.
+- **Faster to record.** A new capture window, the control island, with a radial menu for desktop, area and screenshot capture.
+- **More visual.** A GPU effects studio, a camera lens, cursor tracking and pattern backgrounds, all added in capt.
 
 ## What capt adds
 
@@ -17,14 +26,15 @@ capt is a fork of [Cap](https://github.com/CapSoftware/Cap). Cap's recording eng
 - **AI zoom.** Plans zoom segments from your clicks, pauses, typing and captions.
 - **AI looks.** Describe a look in words and get an FX chain back.
 - **Unsplash backgrounds.** Search photos from inside the editor, with attribution kept.
-- **A new capture window.** A control island, a radial capture menu and a live CPU and memory strip.
 
-## What capt leaves out
+## What goes online
 
-- Accounts, sign-in and paid plans.
-- Cloud uploads, share links and Instant Mode.
-- The auto-updater and analytics.
-- The rest of Cap's monorepo: the web app, mobile app, Chrome extension, media server and render farm.
+Only these, and only when you use them:
+
+- **Caption models**, downloaded once from GitHub the first time you generate captions. Transcription runs on your Mac.
+- **DeepSeek**, for AI zoom and AI looks, with your own key. AI zoom sends a timeline of clicks, pauses and typing (key counts, not keys) plus your caption text, never video. AI looks send the description you type and your current effect settings.
+- **Unsplash**, when you search for a background, with your own key.
+- **Webhooks** you set up yourself in Automations.
 
 ## Requirements
 
@@ -54,9 +64,7 @@ bun run tauri:build
 
 ## API keys (optional)
 
-AI zoom and AI looks use [DeepSeek](https://platform.deepseek.com/api_keys). Background search uses [Unsplash](https://unsplash.com/developers). No keys ship with capt. Paste your own in **Settings → General**; they are stored on your Mac only.
-
-AI zoom sends DeepSeek a timeline of clicks, pauses and typing (key counts, not keys) plus your caption text. It never sends video. AI looks send the description you type and your current effect settings. Captions are transcribed on your Mac.
+No keys ship with capt. Get a [DeepSeek key](https://platform.deepseek.com/api_keys) for the AI features and an [Unsplash key](https://unsplash.com/developers) for background search, then paste them in **Settings → General**. They are stored on your Mac only.
 
 For development you can put the keys in a `.env` file at the repo root instead (copy `.env.example`). A key saved in Settings takes precedence over `.env`.
 
