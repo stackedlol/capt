@@ -4705,9 +4705,7 @@ pub async fn delete_recording(app: AppHandle, state: MutableState<'_, App>) -> R
         CurrentRecordingChanged.emit(&app).ok();
         RecordingStopped {}.emit(&app).ok();
 
-        if let Some(window) = CapWindowId::RecordingControls.get(&app) {
-            let _ = window.hide();
-        }
+        hide_recording_controls(&app);
 
         let clean_generation = crate::clean_capture::owner(&app, recording.recording_dir());
         if let Some(generation) = clean_generation {
@@ -4953,6 +4951,17 @@ pub async fn take_screenshot(
     Ok(image_path)
 }
 
+// The controls window is hidden and reused for the next recording, so its
+// fake-window listener has to be stopped here: left running it kept polling the
+// main thread every 50ms and toggling mouse passthrough on the hidden panel for
+// as long as the app stayed open. Showing the controls again respawns it.
+fn hide_recording_controls(app: &AppHandle) {
+    crate::fake_window::cancel_fake_window_listener(app, &CapWindowId::RecordingControls.label());
+    if let Some(window) = CapWindowId::RecordingControls.get(app) {
+        let _ = window.hide();
+    }
+}
+
 async fn handle_recording_end(
     handle: AppHandle,
     recording: Result<CompletedRecording, String>,
@@ -5029,6 +5038,7 @@ async fn handle_recording_end_inner(
         _ => None,
     };
     let cleared = app.clear_recording_state();
+    hide_recording_controls(&handle);
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     if let Some(InProgressRecording::Studio {
         handle: studio,
@@ -5137,10 +5147,6 @@ async fn handle_recording_end_inner(
     let _ = RecordingStopped.emit(&handle);
 
     let _ = app.recording_logging_handle.reload(None);
-
-    if let Some(window) = CapWindowId::RecordingControls.get(&handle) {
-        let _ = window.hide();
-    }
 
     crate::target_select_overlay::close_target_select_overlay_windows(&handle);
 

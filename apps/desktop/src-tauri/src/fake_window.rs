@@ -507,6 +507,17 @@ pub fn spawn_fake_window_listener(app: AppHandle, window: WebviewWindow) {
                 break;
             }
 
+            if is_recording_controls
+                && app
+                    .state::<ArcLock<App>>()
+                    .try_read()
+                    .is_ok_and(|state| matches!(state.recording_state, RecordingState::None))
+                && !window.is_visible().unwrap_or(true)
+            {
+                debug!(window = %label, "Fake window listener stopping: controls hidden with no recording");
+                break;
+            }
+
             #[cfg(target_os = "macos")]
             let controls_pressed = if is_recording_controls {
                 let bounds = state
