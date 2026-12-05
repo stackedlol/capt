@@ -88,33 +88,45 @@ fn click_signals(clicks: &[CursorClickEvent], moves: &[CursorMoveEvent]) -> Vec<
         .collect();
     downs.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    let mut clusters: Vec<(f64, f64, usize, Option<(f64, f64)>)> = Vec::new();
+    struct ClickCluster {
+        start: f64,
+        end: f64,
+        count: usize,
+        position: Option<(f64, f64)>,
+    }
+
+    let mut clusters: Vec<ClickCluster> = Vec::new();
     for (time, position) in downs {
         if let Some(last) = clusters.last_mut() {
-            let near = match (last.3, position) {
+            let near = match (last.position, position) {
                 (Some((ax, ay)), Some((bx, by))) => {
                     (ax - bx).hypot(ay - by) <= CLICK_CLUSTER_DISTANCE
                 }
                 _ => true,
             };
-            if time - last.1 <= CLICK_CLUSTER_SECS && near {
-                last.1 = time;
-                last.2 += 1;
+            if time - last.end <= CLICK_CLUSTER_SECS && near {
+                last.end = time;
+                last.count += 1;
                 continue;
             }
         }
-        clusters.push((time, time, 1, position));
+        clusters.push(ClickCluster {
+            start: time,
+            end: time,
+            count: 1,
+            position,
+        });
     }
 
     clusters
         .into_iter()
         .take(MAX_SIGNALS)
-        .map(|(start, end, count, position)| {
+        .map(|cluster| {
             json!({
-                "start": round2(start),
-                "end": round2(end),
-                "clicks": count,
-                "at": position.map(|(x, y)| [x, y]),
+                "start": round2(cluster.start),
+                "end": round2(cluster.end),
+                "clicks": cluster.count,
+                "at": cluster.position.map(|(x, y)| [x, y]),
             })
         })
         .collect()
