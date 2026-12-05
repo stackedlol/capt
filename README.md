@@ -11,26 +11,38 @@
       ▀▀██████████████▀▀
 ```
 
-Record your screen, camera and mic. Share a link or export a video. Own your data.
+Record your screen, camera and mic, then edit locally: backgrounds, zooms, trims and captions. A fork of [Cap](https://github.com/CapSoftware/Cap) focused on local recording and editing.
 
-- **Instant Mode** uploads while you record and hands you a link when you stop.
-- **Studio Mode** records locally and opens an editor for backgrounds, zooms, trims and captions.
-- **Sharing** with comments, transcripts, AI summaries and viewer analytics.
-- **Storage** on Cap Cloud, your own S3 bucket, local disk, or fully self-hosted.
+## Requirements
 
-[Download](https://cap.so/download) · [Docs](https://cap.so/docs) · [Discord](https://cap.link/discord)
+Developed and tested on macOS.
 
-## Self-host
+- [Bun](https://bun.sh) 1.4 and Node 20+
+- [Rust](https://rustup.rs) through rustup. The pinned toolchain in `rust-toolchain.toml` installs itself on the first build.
+- Xcode Command Line Tools (`xcode-select --install`). The full Xcode app is not needed.
+- CMake (`brew install cmake`)
 
-```bash
-docker compose up -d   # http://localhost:3000
-```
-
-## Develop
+## Run
 
 ```bash
-bun install && bun run env-setup && bun run cap-setup
+bun install
 bun run dev
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed AGPLv3, with `cap-camera*` and `scap-*` crates under [MIT](licenses/LICENSE-MIT).
+The first run downloads FFmpeg and ONNX Runtime into `target/` and compiles the Rust workspace, so expect it to take a while. Later runs reuse both. `bun run dev:desktop` does the same with the raw build output instead of the condensed view.
+
+macOS asks for Screen Recording, Camera and Microphone access. In development the permission belongs to the terminal you started from, so grant it there and run the command again.
+
+## Build
+
+```bash
+bun run tauri:build
+```
+
+## API keys (optional)
+
+AI zoom planning and AI-designed looks use [DeepSeek](https://platform.deepseek.com/api_keys), and the background picker can search [Unsplash](https://unsplash.com/developers). No keys ship with the app. Paste your own in **Settings → General**; they are stored on your Mac only.
+
+For development you can put them in a `.env` file at the repo root instead (copy `.env.example`). A key saved in Settings takes precedence over `.env`.
+
+Licensed AGPLv3, with `cap-camera*` and `scap-*` crates under [MIT](licenses/LICENSE-MIT).

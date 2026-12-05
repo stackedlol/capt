@@ -2,6 +2,7 @@
 	"type": "module",
 	"scripts": {
 		"cap-setup": "dotenv -e .env -- node scripts/setup.js",
+		"dev": "PATH=\"$PWD/scripts/capt-shims:$PATH\" node scripts/capt-dev.mjs",
 		"dev:desktop": "PATH=\"$PWD/scripts/capt-shims:$PATH\" bun run --cwd apps/desktop dev",
 		"format": "bun run biome check --write",
 		"lint": "bun run biome lint",
