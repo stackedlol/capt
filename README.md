@@ -1,10 +1,8 @@
-<img src="scripts/capt-brand/capt-icon-1024.png" width="96" alt="capt">
+<img src="scripts/capt-brand/capt-icon-1024.png" width="200" alt="capt">
 
 # capt
 
 Record the screen. Treat it like footage.
-
-<img src="scripts/capt-brand/capt-demo.gif" width="800" alt="A capt export: zooms that follow each click, the same take through the FX studio, then the lens with tracker boxes">
 
 capt is a local-only screen recorder and editor for macOS. It began as a fork of [Cap](https://github.com/CapSoftware/Cap), the open-source app behind [cap.so](https://cap.so), and has gone its own way: no account and no cloud, a much smaller app, and a more visual interface that gets you recording fast.
 
