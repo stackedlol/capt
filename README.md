@@ -1,4 +1,6 @@
-<img src="scripts/capt-brand/capt-icon-1024.png" width="200" alt="capt">
+<p align="center">
+  <img src="scripts/capt-brand/capt-icon-1024.png" width="200" alt="capt">
+</p>
 
 # capt
 
